@@ -14,6 +14,7 @@
 This package groups all geostatistics-topic compute tasks:
 
 - **kriging** — Kriging interpolation
+- **multi_pass_estimation** — Sequential kriging, IDW and KNN fallback estimation
 - **knn** — K-nearest neighbour estimation
 - **idw** — Inverse distance weighting estimation
 - **break_ties** — Spatial tie-breaking
@@ -48,6 +49,7 @@ from . import knn as _knn_module  # noqa: F401
 from . import kriging as _kriging_module  # noqa: F401
 from . import location_wise as _location_wise_module  # noqa: F401
 from . import loss_calculation as _loss_calculation_module  # noqa: F401
+from . import multi_pass_estimation as _multi_pass_estimation_module  # noqa: F401
 from . import normal_score as _normal_score_module  # noqa: F401
 from . import profit_calculation as _profit_calculation_module  # noqa: F401
 from . import simulation_report as _simulation_report_module  # noqa: F401
@@ -63,6 +65,7 @@ from .kriging import (
     KrigingResult,
 )
 from .location_wise import LocationWiseResult
+from .multi_pass_estimation import MultiPassResult
 
 __all__ = [
     "BlockDiscretization",
@@ -75,4 +78,5 @@ __all__ = [
     "KrigingDiagnostics",
     "KrigingResult",
     "LocationWiseResult",
+    "MultiPassResult",
 ]

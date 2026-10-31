@@ -78,6 +78,7 @@ from .geostatistics.kriging import (
 
 # Location-Wise result types
 from .geostatistics.location_wise import LocationWiseResult
+from .geostatistics.multi_pass_estimation import MultiPassResult
 
 
 @overload
@@ -185,6 +186,7 @@ __all__ = [
     "KrigingDiagnostics",
     "KrigingResult",
     "LocationWiseResult",
+    "MultiPassResult",
     "Rotation",
     "SearchNeighborhood",
     "Source",
