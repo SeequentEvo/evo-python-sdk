@@ -444,15 +444,21 @@ class TestSearchNeighborhood(unittest.TestCase):
         with self.assertRaises(AttributeError):
             via_canonical.max_drillholes_per_estimate = 4  # type: ignore[misc]
 
-    def test_both_drillhole_alias_spellings_are_rejected(self):
+    def test_both_drillhole_alias_spellings_merge_when_equal(self):
         ellipsoid = Ellipsoid(ranges=EllipsoidRanges(major=200, semi_major=150, minor=100))
+        for both, field, value in [
+            ({"max_drillholes": 6, "max_drillholes_per_estimate": 6}, "max_drillholes", 6),
+            ({"min_drillholes": 2, "min_drillholes_per_estimate": 2}, "min_drillholes", 2),
+        ]:
+            with self.subTest(**both):
+                search = SearchNeighborhood.model_validate({"ellipsoid": ellipsoid, "max_samples": 24, **both})
+                self.assertEqual(getattr(search, field), value)
+
         for both in [
-            {"max_drillholes": 6, "max_drillholes_per_estimate": 6},
             {"max_drillholes": 6, "max_drillholes_per_estimate": 4},
-            {"min_drillholes": 2, "min_drillholes_per_estimate": 2},
             {"min_drillholes": 0, "min_drillholes_per_estimate": 2},
         ]:
-            with self.subTest(**both), self.assertRaisesRegex(ValidationError, "Extra inputs are not permitted"):
+            with self.subTest(**both), self.assertRaisesRegex(ValidationError, "Conflicting values"):
                 SearchNeighborhood.model_validate({"ellipsoid": ellipsoid, "max_samples": 24, **both})
 
     def test_min_drillholes_is_omitted_only_when_unset(self):
@@ -580,7 +586,7 @@ class TestSearchNeighborhood(unittest.TestCase):
                 self.assertEqual(set(schema["properties"]), expected_fields)
                 self.assertEqual(schema["required"], ["ellipsoid", "max_samples"])
                 self.assertFalse(schema["additionalProperties"])
-                self.assertEqual(schema["properties"]["ellipsoid"], {"$ref": "#/$defs/Ellipsoid"})
+                self.assertEqual(schema["properties"]["ellipsoid"]["$ref"], "#/$defs/Ellipsoid")
                 ellipsoid_schema = schema["$defs"]["Ellipsoid"]
                 self.assertEqual(ellipsoid_schema["required"], ["ellipsoid_ranges"])
                 self.assertIn("ellipsoid_ranges", ellipsoid_schema["properties"])

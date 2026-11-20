@@ -16,7 +16,9 @@ from __future__ import annotations
 from typing import Any, Literal, Self
 
 from evo.objects.typed.types import Ellipsoid
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AliasChoices, Field, model_validator
+
+from ..common.models import TaskInputModel, deduplicate_aliases
 
 __all__ = [
     "SearchNeighborhood",
@@ -32,11 +34,14 @@ _EXTENDED_OPTIONAL_LIMIT_FIELDS: tuple[str, ...] = (
     "max_drillholes",
 )
 
+_DRILLHOLE_ALIASES: tuple[tuple[str, str], ...] = (
+    ("max_drillholes", "max_drillholes_per_estimate"),
+    ("min_drillholes", "min_drillholes_per_estimate"),
+)
 
-class _SearchNeighborhoodBase(BaseModel):
+
+class _SearchNeighborhoodBase(TaskInputModel):
     """Shared spatial ellipsoid and sample count bounds for geostatistics neighborhoods."""
-
-    model_config = ConfigDict(extra="forbid")
 
     ellipsoid: Ellipsoid
     """The ellipsoid defining the spatial extent to search for samples."""
@@ -180,6 +185,12 @@ class SearchNeighborhood(_SearchNeighborhoodBase):
     def max_drillholes_per_estimate(self) -> int | None:
         """Backwards-compatible alias for `max_drillholes`."""
         return self.max_drillholes
+
+    @model_validator(mode="before")
+    @classmethod
+    def _merge_drillhole_aliases(cls, data: Any) -> Any:
+        """Accept both spellings of a drillhole limit when they agree, and reject them when they differ."""
+        return deduplicate_aliases(data, _DRILLHOLE_ALIASES)
 
     @model_validator(mode="after")
     def _check_extended_limits(self) -> Self:
