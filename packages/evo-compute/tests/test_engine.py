@@ -39,6 +39,17 @@ SOURCE_URL = _object_url("10")
 FILE_URL = "https://unittest.localhost/file/v2/orgs/00000000-0000-0000-0000-000000000001/files/mesh"
 
 
+def _task(topic: str, name: str, properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
+    """A catalogue entry for a task the shared fixture does not describe."""
+    return {
+        "key": f"{topic}/{name}",
+        "topic": topic,
+        "name": name,
+        "version": "0.1.0",
+        "parameters": {"type": "object", "properties": properties, "required": required or []},
+    }
+
+
 class FakeContext:
     """Minimal duck-typed IContext exposing just what ComputeClient uses."""
 
@@ -56,7 +67,7 @@ class FakeContext:
         return None
 
 
-class TestComputeClient(TestWithConnector):
+class ComputeClientTestCase(TestWithConnector):
     def setUp(self) -> None:
         super().setUp()
         self.context = FakeContext(self.connector, TEST_ORG.id)
@@ -82,6 +93,8 @@ class TestComputeClient(TestWithConnector):
             job_client.submit = mock.AsyncMock(return_value=job)
             yield job_client
 
+
+class TestComputeClient(ComputeClientTestCase):
     # -- namespace / discovery timing -------------------------------------- #
 
     async def test_fetch_catalogue_lets_dir_and_help_describe_tasks_before_any_run(self) -> None:
@@ -409,7 +422,8 @@ class TestComputeClient(TestWithConnector):
         self.assertIs(inspect.Parameter.empty, signature.parameters["source"].default)
         self.assertIsNone(signature.parameters["power"].default)
         self.assertFalse(signature.parameters["preview"].default)
-        self.assertEqual("Compute declustering weights for a pointset.", run.__doc__)
+        self.assertIn("Compute declustering weights for a pointset.", run.__doc__ or "")
+        self.assertIn("ComputeClient(context, fb=...)", run.__doc__ or "")
 
     async def test_signature_annotations_follow_the_schema(self) -> None:
         """Parameter annotations are derived from each property's JSON Schema type."""

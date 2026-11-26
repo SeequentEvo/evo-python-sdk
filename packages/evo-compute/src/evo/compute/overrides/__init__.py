@@ -21,10 +21,10 @@ A module at ``evo/compute/overrides/<topic>/<task>.py`` exposing ``bind`` claims
     def bind(client: ComputeClient, topic: str, task: str) -> Any: ...
 
 ``client.<topic>.<task>`` then returns whatever ``bind`` builds instead of the generic
-``_TaskProxy``. Named calls through
-``ComputeClient.arun`` call the runner's ``run_parameters`` method with the parameters
+``_TaskProxy``. Named calls through ``ComputeClient.arun`` and ``ComputeClient.asubmit``
+call the runner's ``run_parameters`` and ``submit_parameters`` methods with the parameters
 keyed by the task schema's names, and ``preview`` and the validation options as keyword
-arguments. It shares preparation and checks with the runner's typed ``run`` method.
+arguments. They share preparation and checks with the runner's typed ``run`` and ``submit``.
 
 The module path is the registration: no decorator, no import of the overrides package from
 the engine at start-up, and nothing to keep in step with the catalogue. ``<task>`` is the

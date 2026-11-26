@@ -48,6 +48,7 @@ from evo.compute.tasks.geostatistics.cross_validation import (
     CrossValidationParameters,
     CrossValidationResult,
     CrossValidationResultModel,
+    CrossValidationRunner,
     IDWEstimator,
     KNNEstimator,
     KrigingEstimator,
@@ -57,6 +58,7 @@ from evo.compute.tasks.geostatistics.cross_validation import (
 from evo.compute.tasks.geostatistics.idw import IDWParameters
 from evo.compute.tasks.geostatistics.knn import KNNParameters
 from evo.compute.tasks.geostatistics.kriging import RECOMMENDED_DIAGNOSTIC_NAMES, KrigingMethod, KrigingParameters
+from test_payload_parity import runner_catalogue
 
 _MODULE = "evo.compute.tasks.geostatistics.cross_validation"
 _ESTIMATORS = TypeAdapter(CrossValidationEstimator)
@@ -689,11 +691,12 @@ class TestCrossValidationRunner(unittest.IsolatedAsyncioTestCase):
             outputs="cv_estimate",
         )
         job = AsyncMock()
-        job.wait_for_results.return_value = CrossValidationResultModel.model_validate(KNN_RESULT_PAYLOAD)
+        job.wait_for_results.return_value = KNN_RESULT_PAYLOAD
 
-        with patch(
-            "evo.compute.tasks.common.runner.JobClient.submit", new_callable=AsyncMock, return_value=job
-        ) as submit:
+        with (
+            runner_catalogue(CrossValidationRunner),
+            patch("evo.compute.engine.JobClient.submit", new_callable=AsyncMock, return_value=job) as submit,
+        ):
             result = await run(context, params, preview=True)
 
         submit.assert_awaited_once_with(
@@ -702,7 +705,7 @@ class TestCrossValidationRunner(unittest.IsolatedAsyncioTestCase):
             topic="geostatistics",
             task="cross-validation",
             parameters=_dump(params),
-            result_type=CrossValidationResultModel,
+            result_type=dict,
             preview=True,
         )
         self.assertIsInstance(result, CrossValidationResult)

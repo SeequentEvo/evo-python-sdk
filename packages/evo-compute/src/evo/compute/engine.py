@@ -28,16 +28,21 @@ What comes back is hydrated against the task's ``results`` schema by
 
 Topic, task and parameter names are the platform's names with hyphens replaced by
 underscores, so ``normal-score`` is reached as ``client.geostatistics.normal_score``.
-``arun(topic, task, parameters)`` instead takes the parameters exactly as the task's
-schema names them, so a dictionary built from the published schema can be passed as is.
-Both take the same path from there.
+``arun(topic, task, parameters)`` and ``asubmit(...)`` instead take the parameters exactly
+as the task's schema names them, so a dictionary built from the published schema can be
+passed as is. Both take the same path from there.
 
 The catalogue is fetched the first time a task is run, or earlier by ``fetch_catalogue()``.
 It is then held by the underlying ``DiscoveryClient``, so repeated runs are served
 from there until its cache expires.
 
+``run(...)`` submits and waits for hydrated results. ``submit(...)`` returns a
+``TaskJob`` without waiting, exposing status and cancellation.
+Both paths share the same discovery, parameter preparation and result hydration.
+
 A task can opt into a hand-written surface through ``evo.compute.overrides``.
-Named calls through ``arun`` use the same override as attribute-based calls.
+Named calls through ``arun`` and ``asubmit`` use the same override as attribute-based
+calls, including its parameter checks and native result conversion.
 """
 
 from __future__ import annotations
@@ -49,11 +54,13 @@ from typing import Any, Literal, Optional, Union
 from uuid import UUID
 
 from evo.common import APIConnector, IContext
+from evo.common.interfaces import IFeedback
 
 from .client import JobClient
 from .discovery import DEFAULT_CACHE_TTL_SECONDS, DiscoveryClient
 from .endpoints.models import TaskResource
 from .exceptions import ParameterValidationError
+from .jobs import TaskJob
 from .outputs import TaskResult
 from .overrides import load_override
 from .resolution import ReferenceResolver
@@ -72,6 +79,13 @@ _JSON_SCHEMA_TO_PYTHON: dict[str, type] = {
     "object": dict,
     "array": list,
 }
+
+# Shared by the runtime ``run`` docstring and the generated stub.
+_RUN_FEEDBACK_NOTE = (
+    "Progress feedback is not a ``run`` argument, so it never clashes with a task parameter.\n"
+    "A notebook that has run ``%load_ext evo.widgets`` shows a progress bar while it waits.\n"
+    "Change it with ``ComputeClient(context, fb=...)``, or call ``submit`` and pass it to ``job.results(fb=...)``."
+)
 
 
 def _normalise(name: str) -> str:
@@ -115,12 +129,14 @@ def _map_python_names_to_schema_names(spec: TaskResource) -> dict[str, str]:
     return schema_name_by_python_name
 
 
-def _signature_from_schema(spec: TaskResource) -> inspect.Signature:
+def _signature_from_schema(spec: TaskResource, returns: type = TaskResult) -> inspect.Signature:
     """Synthesise a keyword-only ``run(...)`` signature from a task's parameter schema.
 
     Required parameters come first, then optional ones (defaulting to their schema
     default or ``None``), then the engine's own ``preview`` flag. Parameters that cannot
     all be named as keyword arguments are accepted as ``**parameters`` instead.
+
+    :param returns: ``TaskResult`` for execution or ``TaskJob`` for submission.
     """
     schema = spec.parameters or {}
     properties: dict[str, Any] = schema.get("properties", {})
@@ -155,25 +171,32 @@ def _signature_from_schema(spec: TaskResource) -> inspect.Signature:
     parameters.append(inspect.Parameter("preview", inspect.Parameter.KEYWORD_ONLY, default=False, annotation=bool))
     if properties and not schema_name_by_python_name:
         parameters.append(inspect.Parameter("parameters", inspect.Parameter.VAR_KEYWORD, annotation=Any))
-    return inspect.Signature(parameters, return_annotation=TaskResult)
+    return inspect.Signature(parameters, return_annotation=returns)
 
 
-def _check_required_parameters_against_schema(spec: TaskResource, parameters: dict[str, Any], label: str) -> None:
+def _check_required_parameters_against_schema(
+    spec: TaskResource, parameters: dict[str, Any], label: str, operation: str = "run"
+) -> None:
     """Raise ``ParameterValidationError`` if a required schema parameter is missing.
 
-    For parameters keyed by the schema's own names: ``arun``'s dictionary, and ``run``'s
-    ``**parameters`` fallback. ``signature.bind`` does the same for ``run``'s keyword arguments.
-    Names the schema doesn't declare follow its ``additionalProperties`` rule instead (see
-    ``evo.compute.validation``).
+    For parameters keyed by the schema's own names: ``arun``'s and ``asubmit``'s dictionary,
+    and the ``**parameters`` fallback of ``run`` and ``submit``. ``signature.bind`` does the
+    same for their keyword arguments. Names the schema doesn't declare follow its
+    ``additionalProperties`` rule instead (see ``evo.compute.validation``).
     """
     for name in (spec.parameters or {}).get("required", []):
         if name not in parameters:
             detail = f"missing required parameter {name!r}"
-            raise ParameterValidationError(f"{label}.run(): {detail}", task=label, errors=[detail])
+            raise ParameterValidationError(f"{label}.{operation}(): {detail}", task=label, errors=[detail])
 
 
 def _reject_engine_options(
-    spec: TaskResource, parameters: dict[str, Any], label: str, *, keyed_by_schema_names: bool = False
+    spec: TaskResource,
+    parameters: dict[str, Any],
+    label: str,
+    operation: str = "run",
+    *,
+    keyed_by_schema_names: bool = False,
 ) -> None:
     """Raise ``ParameterValidationError`` if an engine option was passed as a task parameter.
 
@@ -181,8 +204,8 @@ def _reject_engine_options(
     ``validate=False`` would be sent as task input instead of turning validation off, and a
     ``preview`` key in ``arun``'s dictionary instead of opting in to preview.
 
-    :param keyed_by_schema_names: ``parameters`` came from ``arun``'s dictionary rather than
-        ``run``'s keyword arguments, which only changes how the error describes them.
+    :param keyed_by_schema_names: ``parameters`` came from ``arun``'s or ``asubmit``'s
+        dictionary rather than keyword arguments, which only changes how the error describes them.
     """
     properties = (spec.parameters or {}).get("properties", {}) or {}
     misplaced = [name for name in parameters if name in (*_ENGINE_OPTIONS, "preview") and name not in properties]
@@ -192,28 +215,28 @@ def _reject_engine_options(
             unexpected = f"unexpected {'parameter' if len(misplaced) == 1 else 'parameters'} {names}"
         else:
             unexpected = f"got an unexpected keyword {'argument' if len(misplaced) == 1 else 'arguments'} {names}"
-        detail = f"{unexpected}{_engine_option_hint(misplaced)}"
-        raise ParameterValidationError(f"{label}.run(): {detail}", task=label, errors=[detail])
+        detail = f"{unexpected}{_engine_option_hint(misplaced, operation)}"
+        raise ParameterValidationError(f"{label}.{operation}(): {detail}", task=label, errors=[detail])
 
 
-# Options of ``ComputeClient`` and ``arun``. A task's ``run`` takes only task parameters, so
-# these would otherwise be read as (unknown) task parameters.
-_ENGINE_OPTIONS = ("validate", "deep_validation", "check_schemas")
+# Options of ``ComputeClient`` (and, apart from ``fb``, of ``arun`` and ``asubmit``). A task's
+# ``run`` and ``submit`` take only task parameters, so these would otherwise be read as
+# (unknown) task parameters.
+_ENGINE_OPTIONS = ("validate", "deep_validation", "check_schemas", "fb")
 
 
-def _engine_option_hint(unexpected: Iterable[str]) -> str:
-    """Explain where an engine option goes when it was passed as a task parameter, else ``""``."""
-    unexpected = set(unexpected)
-    hint = ""
-    if names := [name for name in _ENGINE_OPTIONS if name in unexpected]:
-        if len(names) == 1:
-            what = f"{names[0]} is an engine option, not a task parameter: set it"
-        else:
-            what = f"{', '.join(names)} are engine options, not task parameters: set them"
-        hint += f". {what} on ComputeClient(...) or pass {'it' if len(names) == 1 else 'them'} to client.arun(...)"
+def _engine_option_hint(unexpected: Iterable[str], operation: str = "run") -> str:
+    """Explain where each engine option goes when it was passed to a task's method, else ``""``."""
+    by_name = "client.asubmit(...)" if operation == "submit" else "client.arun(...)"
+    hint = "".join(
+        f". {name} is an engine option, not a task parameter: set it on ComputeClient(...) "
+        f"or pass it to {'job.results(...)' if name == 'fb' else by_name}"
+        for name in _ENGINE_OPTIONS
+        if name in unexpected
+    )
     if "preview" in unexpected:
-        # Only reachable through ``arun``'s dictionary: ``run`` takes ``preview`` itself.
-        hint += ". preview is not a task parameter: pass it to client.arun(...)"
+        # Only reachable through a dictionary of parameters: ``run`` and ``submit`` take ``preview`` themselves.
+        hint += f". preview is not a task parameter: pass it to {by_name}"
     return hint
 
 
@@ -230,8 +253,9 @@ class ComputeClient:
     ``await client.<topic>.<task>.run(...)`` to submit it and wait for its results.
     ``arun`` does the same for topic and task names held as strings, with the parameters
     in a dictionary keyed by the names in the task's schema. ``fetch_catalogue`` lists the
-    available tasks and their parameter schemas. Calling it first also lets ``dir(client)``
-    and ``help(client.<topic>.<task>.run)`` describe the tasks before any of them has run.
+    available tasks and their parameter and result schemas. Calling it first also lets
+    ``dir(client)`` and ``help(client.<topic>.<task>.run)`` describe the tasks before any of
+    them has run.
 
     :param context: An authenticated Evo context.
     :param cache_ttl_seconds: How long a discovered task catalogue is cached.
@@ -249,9 +273,16 @@ class ComputeClient:
         while this loads each referenced object's metadata. Pass ``False`` to keep
         validation but skip the requests, or ``True`` alongside ``validate=False`` to keep
         the guard that catches an object the task cannot read.
+    :param fb: Feedback used while waiting for any job submitted by this client.
+        Set it here so engine options do not occupy task parameter names in the namespace.
+        ``TaskJob.results`` can override it for one wait. By default, each wait uses the same
+        feedback as ``tasks.run``: a progress bar labelled with the task in a notebook that
+        has run ``%load_ext evo.widgets``, and nothing elsewhere. Pass ``NoFeedback`` to
+        turn it off.
 
-    ``validate``, ``deep_validation`` and ``check_schemas`` are engine options, so they are
-    set here or passed to ``arun``. A task's ``run(...)`` takes only the task's own parameters.
+    ``validate``, ``deep_validation``, ``check_schemas`` and ``fb`` are engine options, so they
+    are set here (or, for the validation options, passed to ``arun`` or ``asubmit``). A task's
+    ``run(...)`` and ``submit(...)`` take only the task's own parameters.
     """
 
     def __init__(
@@ -262,15 +293,17 @@ class ComputeClient:
         validate: bool = True,
         deep_validation: bool = False,
         check_schemas: bool | None = None,
+        fb: IFeedback | None = None,
     ) -> None:
         self._context = context
         self._org_id: UUID = context.get_org_id()
         self._connector: APIConnector = context.get_connector()
-        self._discovery = DiscoveryClient(self._connector, self._org_id, cache_ttl_seconds=cache_ttl_seconds)
+        self._discovery = DiscoveryClient.from_context(context, cache_ttl_seconds=cache_ttl_seconds)
         self._resolver = ReferenceResolver(context)
         self._validate = validate
         self._deep_validation = deep_validation
         self._check_schemas = check_schemas
+        self._fb = fb
 
     @property
     def context(self) -> IContext:
@@ -340,7 +373,8 @@ class ComputeClient:
         ``{"target-face-count": 1000}``, so a dictionary built from the published schema can
         be passed as is. Topic and task names may be spelled as the platform publishes them
         or with underscores. Custom tasks return their native result; other tasks return
-        ``TaskResult``.
+        ``TaskResult``. Feedback comes from the client; for one call, use ``asubmit`` and pass
+        ``fb`` to ``job.results``.
 
         :param topic: The task topic.
         :param task: The task name.
@@ -364,11 +398,57 @@ class ComputeClient:
         options = dict(preview=preview, validate=validate, deep_validation=deep_validation, check_schemas=check_schemas)
         if (override := load_override(_normalise(topic), _normalise(task))) is not None:
             return await override.bind(self, topic, task).run_parameters(parameters, **options)
+        job = await self._submit_schema_parameters(topic, task, parameters, "run", **options)
+        return await job.results()
+
+    async def asubmit(
+        self,
+        topic: str,
+        task: str,
+        parameters: dict[str, Any],
+        *,
+        preview: bool = False,
+        validate: bool | None = None,
+        deep_validation: bool | None = None,
+        check_schemas: bool | None = None,
+    ) -> TaskJob[Any]:
+        """Submit by name, using the same custom runner as attribute-based submission.
+
+        ``parameters``, ``preview`` and the validation options have the same meaning as on
+        ``arun``. The accepted job carries its result converter and client feedback for the
+        caller's eventual wait.
+        """
+        options = dict(preview=preview, validate=validate, deep_validation=deep_validation, check_schemas=check_schemas)
+        if (override := load_override(_normalise(topic), _normalise(task))) is not None:
+            return await override.bind(self, topic, task).submit_parameters(parameters, **options)
+        return await self._submit_schema_parameters(topic, task, parameters, "submit", **options)
+
+    async def _submit_schema_parameters(
+        self,
+        topic: str,
+        task: str,
+        parameters: dict[str, Any],
+        operation: str,
+        *,
+        preview: bool,
+        validate: bool | None,
+        deep_validation: bool | None,
+        check_schemas: bool | None,
+    ) -> TaskJob[TaskResult]:
+        """Submit parameters keyed by the schema's names, as ``arun`` and ``asubmit`` take them."""
         spec = await self._resolve_spec(topic, task)
         label = _task_label(spec)
-        _check_required_parameters_against_schema(spec, parameters, label)
-        _reject_engine_options(spec, parameters, label, keyed_by_schema_names=True)
-        return await self._submit_and_wait(spec, dict(parameters), **options)
+        _check_required_parameters_against_schema(spec, parameters, label, operation)
+        _reject_engine_options(spec, parameters, label, operation, keyed_by_schema_names=True)
+        return await self._prepare_and_submit(
+            spec,
+            dict(parameters),
+            operation,
+            preview=preview,
+            validate=validate,
+            deep_validation=deep_validation,
+            check_schemas=check_schemas,
+        )
 
     async def _run_with_python_names(
         self,
@@ -380,12 +460,36 @@ class ComputeClient:
         deep_validation: bool | None = None,
         check_schemas: bool | None = None,
     ) -> TaskResult:
-        """Run a task with ``client.<topic>.<task>.run(...)``'s keyword arguments.
+        """Run a task with ``client.<topic>.<task>.run(...)``'s keyword arguments and wait for its results."""
+        job = await self._submit_with_python_names(
+            topic,
+            task,
+            arguments,
+            "run",
+            validate=validate,
+            deep_validation=deep_validation,
+            check_schemas=check_schemas,
+        )
+        return await job.results()
 
-        The arguments are bound to the task's ``run`` signature, then renamed to the names
-        the task's schema uses before they take the same path as ``arun``. Names the
+    async def _submit_with_python_names(
+        self,
+        topic: str,
+        task: str,
+        arguments: dict[str, Any],
+        operation: str,
+        *,
+        validate: bool | None = None,
+        deep_validation: bool | None = None,
+        check_schemas: bool | None = None,
+    ) -> TaskJob[TaskResult]:
+        """Submit a task with ``run(...)``'s or ``submit(...)``'s keyword arguments.
+
+        The arguments are bound to the task's synthesised signature, then renamed to the
+        names the task's schema uses before they take the same path as ``arun``. Names the
         signature doesn't have are forwarded as given, for the schema's extra-field rule to
-        judge. A custom runner sends its prepared arguments through here too.
+        judge. A custom runner sends its prepared arguments through here too. Every error
+        names the operation the caller used.
         """
         spec = await self._resolve_spec(topic, task)
         label = _task_label(spec)
@@ -404,8 +508,8 @@ class ComputeClient:
             # ``bind`` doesn't say which task was called, so name it as Python does for a
             # regular function. The original error adds nothing beyond its message, which
             # is kept, so its traceback is not chained.
-            detail = f"{error}{_engine_option_hint(set(arguments) - set(signature.parameters))}"
-            raise ParameterValidationError(f"{label}.run(): {detail}", task=label, errors=[detail]) from None
+            detail = f"{error}{_engine_option_hint(set(arguments) - set(signature.parameters), operation)}"
+            raise ParameterValidationError(f"{label}.{operation}(): {detail}", task=label, errors=[detail]) from None
 
         # Forward only what the caller actually passed, so unset optionals fall back to the
         # platform's own defaults while an explicit ``None`` is still sent.
@@ -421,29 +525,31 @@ class ComputeClient:
             # ``**parameters`` fallback: ``run`` only takes ``preview`` and ``**parameters``,
             # and the caller already used the schema's names.
             schema_parameters = dict(bound_parameters.pop("parameters", {}))
-            _check_required_parameters_against_schema(spec, schema_parameters, label)
+            _check_required_parameters_against_schema(spec, schema_parameters, label, operation)
         schema_parameters.update(extra_parameters)
-        _reject_engine_options(spec, schema_parameters, label)
-        return await self._submit_and_wait(
+        _reject_engine_options(spec, schema_parameters, label, operation)
+        return await self._prepare_and_submit(
             spec,
             schema_parameters,
+            operation,
             preview=preview,
             validate=validate,
             deep_validation=deep_validation,
             check_schemas=check_schemas,
         )
 
-    async def _submit_and_wait(
+    async def _prepare_and_submit(
         self,
         spec: TaskResource,
         parameters: dict[str, Any],
+        operation: str,
         *,
         preview: bool,
-        validate: bool | None = None,
-        deep_validation: bool | None = None,
-        check_schemas: bool | None = None,
-    ) -> TaskResult:
-        """Validate and resolve parameters keyed by the schema's names, submit them and hydrate the results."""
+        validate: bool | None,
+        deep_validation: bool | None,
+        check_schemas: bool | None,
+    ) -> TaskJob[TaskResult]:
+        """Validate and resolve parameters keyed by the schema's names, then submit them."""
         label = _task_label(spec)
         if validate is None:
             validate = self._validate
@@ -455,10 +561,12 @@ class ComputeClient:
         if validate:
             # Required fields first: a missing parameter is worth reporting before resolution
             # spends a request loading the objects the other parameters name.
-            validate_parameters(spec, parameters, task_label=label)
-        parameters = await self._resolver.resolve(spec, parameters, check_schemas=check_schemas, task_label=label)
+            validate_parameters(spec, parameters, task_label=label, operation=operation)
+        parameters = await self._resolver.resolve(
+            spec, parameters, check_schemas=check_schemas, task_label=label, operation=operation
+        )
         if validate and deep_validation:
-            validate_parameters(spec, parameters, deep=True, task_label=label)
+            validate_parameters(spec, parameters, deep=True, task_label=label, operation=operation)
 
         job: JobClient[dict] = await JobClient.submit(
             connector=self._connector,
@@ -469,7 +577,23 @@ class ComputeClient:
             result_type=dict,
             preview=preview,
         )
-        return TaskResult(await job.wait_for_results(), spec.results, self._context)
+        return self._hydrate_job(job, spec)
+
+    def _hydrate_job(self, job: JobClient[dict], spec: TaskResource) -> TaskJob[TaskResult]:
+        async def hydrate(payload: dict[str, Any]) -> TaskResult:
+            return TaskResult(payload, spec.results, self._context)
+
+        return TaskJob(job, hydrate, self._fb)
+
+    async def _restore_job(self, url: str, *, preview: bool) -> TaskJob[Any]:
+        backend = JobClient.from_url(self._connector, url, result_type=dict, preview=preview)
+        if backend.org_id != self._org_id:
+            raise ValueError("The job URL does not match the context organization.")
+        spec = await self._resolve_spec(backend.topic, backend.task)
+        job = self._hydrate_job(backend, spec)
+        if (override := load_override(_normalise(spec.topic), _normalise(spec.name))) is not None:
+            return job.map(override.bind(self, spec.topic, spec.name).convert_result)
+        return job
 
     async def _resolve_spec(self, topic: str, task: str) -> TaskResource:
         """Return the discovery spec for ``topic``/``task``, whether spelled with hyphens or underscores.
@@ -519,16 +643,17 @@ class _TopicProxy:
 
 
 class _TaskProxy:
-    """A single task; exposes a schema-shaped async ``run(...)``."""
+    """A single task; exposes schema-shaped async ``run(...)`` and ``submit(...)``."""
 
     def __init__(self, client: ComputeClient, topic: str, task: str) -> None:
         self._client = client
         self._topic = topic
         self._task = task
         self.run = _make_run(client, topic, task)
+        self.submit = _make_submit(client, topic, task)
 
     def __dir__(self) -> list[str]:
-        return sorted(set(super().__dir__()) | {"run"})
+        return sorted(set(super().__dir__()) | {"run", "submit"})
 
     def __repr__(self) -> str:
         return f"<compute task {self._topic!r}.{_normalise(self._task)!r}>"
@@ -549,16 +674,34 @@ def _make_run(client: ComputeClient, topic: str, task: str):
         finally:
             # The first call populates the catalogue, so this callable can now describe itself.
             # Safe to repeat: it recomputes the same shape, or picks up a newer spec after a refresh.
-            _describe_from_schema(run, client, topic, task)
+            _describe_from_schema(run, client, topic, task, note=_RUN_FEEDBACK_NOTE)
 
     run.__name__ = "run"
     run.__qualname__ = f"{_normalise(task)}.run"
-    _describe_from_schema(run, client, topic, task)
+    run.__doc__ = _RUN_FEEDBACK_NOTE
+    _describe_from_schema(run, client, topic, task, note=_RUN_FEEDBACK_NOTE)
     return run
 
 
-def _describe_from_schema(run: Any, client: ComputeClient, topic: str, task: str) -> None:
+def _make_submit(client: ComputeClient, topic: str, task: str):
+    """Build the async submit callable without discovery on attribute access."""
+
+    async def submit(**parameters: Any) -> TaskJob[TaskResult]:
+        try:
+            return await client._submit_with_python_names(topic, task, parameters, "submit")
+        finally:
+            _describe_from_schema(submit, client, topic, task, TaskJob)
+
+    submit.__name__ = "submit"
+    submit.__qualname__ = f"{_normalise(task)}.submit"
+    _describe_from_schema(submit, client, topic, task, TaskJob)
+    return submit
+
+
+def _describe_from_schema(
+    run: Any, client: ComputeClient, topic: str, task: str, returns: type = TaskResult, note: str = ""
+) -> None:
     """Shape ``run``'s signature and docstring from the task schema, if it has been discovered."""
     if (spec := client._peek_spec(topic, task)) is not None:
-        run.__signature__ = _signature_from_schema(spec)
-        run.__doc__ = spec.description or run.__doc__
+        run.__signature__ = _signature_from_schema(spec, returns)
+        run.__doc__ = "\n\n".join(part for part in ((spec.description or "").strip(), note) if part) or run.__doc__
