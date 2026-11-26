@@ -17,11 +17,11 @@ so mistakes surface locally with actionable messages instead of as opaque platfo
 errors:
 
 * **Shallow** (always on): required-field presence on the resolved payload. Signature
-  binding in ``evo.compute.engine`` already rejects unknown/missing keyword
+  binding in ``evo.compute.engine`` already rejects missing required keyword
   arguments; this adds the schema-driven guard that a required field wasn't supplied
   as ``None`` unless its schema permits null.
-* **Deep** (opt-in): full JSON Schema Draft 2020-12 validation, including ``$ref`` /
-  ``$defs`` resolution, discriminated unions and the ``format`` checks ``jsonschema`` can
+* **Deep** (opt-in): JSON Schema Draft 2020-12 constraints on known fields, including
+  ``$ref`` / ``$defs`` resolution, discriminated unions and the ``format`` checks ``jsonschema`` can
   run without optional extras (such as ``uuid`` and ``date``). It checks the payload as it
   will be sent: UUIDs, dates, enums and tuples are first converted exactly as the submit
   request converts them, so a value that would be sent correctly is never rejected.
@@ -29,8 +29,13 @@ errors:
 The schema comes from the platform, so it is never allowed to make the client fetch
 anything: only references inside the task's own schema (``#/$defs/...``) are resolved, and
 any other ``$ref`` is reported as a ``TaskSchemaError``. The same error is raised for any
-other fault in the schema itself, such as an invalid ``pattern``. Each schema is checked
-and compiled once, then reused for later calls.
+other fault in the schema itself, such as an invalid ``pattern``. These rules apply to the
+extra-field checks below too. Each schema is checked and compiled once, then reused for
+later calls.
+
+Extra fields follow each object's ``additionalProperties`` rule. Closed objects reject
+them, schema-valued rules validate them, and explicitly open objects accept them silently.
+When the rule is absent, reference resolution warns before forwarding them unchanged.
 
 Reference leaves (properties carrying a ``reference_to`` annotation) are relaxed, because
 the concrete object/attribute/file shape the schema declares is produced by the
@@ -49,6 +54,7 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 import re
 import reprlib
 from collections.abc import Iterator
@@ -69,6 +75,8 @@ __all__ = [
     "unknown_annotation_keys",
     "validate_parameters",
 ]
+
+logger = logging.getLogger("compute.validation")
 
 
 KNOWN_SCHEMA_ANNOTATIONS: frozenset[str] = frozenset(
@@ -331,22 +339,33 @@ def _compile_schema_json(schema_json: str) -> _CompiledSchema:
 
 
 def _compile(spec: TaskResource, label: str) -> _CompiledSchema:
-    """Check and compile the task's parameter schema, reusing earlier work for the same schema.
+    """Check and compile the task's parameter schema, reusing earlier work for the same schema."""
+    return _compile_schema(spec.parameters or {}, label)
+
+
+def _compile_schema(schema: dict[str, Any], label: str, *, skippable: bool = True) -> _CompiledSchema:
+    """Check and compile a parameter schema, reusing earlier work for the same schema.
 
     Keyed on the schema's content, so a catalogue refresh that changes a schema compiles the
     new one, while an unchanged schema is never checked or relaxed again.
     """
     try:
-        return _compile_schema_json(json.dumps(spec.parameters or {}))
+        return _compile_schema_json(json.dumps(schema))
     except SchemaError as error:
         location = "/".join(str(part) for part in error.absolute_path) or "schema"
-        raise _schema_error(label, f"{location}: {error.message}") from error
+        raise _schema_error(label, f"{location}: {error.message}", skippable=skippable) from error
 
 
-def _schema_error(label: str, detail: str) -> TaskSchemaError:
+def _schema_error(label: str, detail: str, *, skippable: bool = True) -> TaskSchemaError:
+    # The extra-field check runs while references are resolved, which validate=False doesn't skip.
+    advice = (
+        "Report this to the task's owner, or pass validate=False to skip the check."
+        if skippable
+        else "Report this to the task's owner."
+    )
     return TaskSchemaError(
         f"{label}: the task's published parameter schema is invalid, so the parameters could not be "
-        f"checked ({detail}). Report this to the task's owner, or pass validate=False to skip the check.",
+        f"checked ({detail}). {advice}",
         task=label,
     )
 
@@ -515,8 +534,68 @@ def _validate_required(spec: TaskResource, parameters: dict[str, Any], label: st
         raise ParameterValidationError(f"{label}.run(): {'; '.join(summary)}", task=label, errors=errors)
 
 
+def _warn_unknown_fields(
+    node: dict[str, Any],
+    value: dict[str, Any],
+    path: list[str],
+    label: str,
+    *,
+    root: dict[str, Any] | None = None,
+) -> None:
+    """Check extra fields and warn only when the schema leaves their policy unspecified."""
+    properties = node.get("properties")
+    additional = node.get("additionalProperties")
+    patterns = node.get("patternProperties", {}) or {}
+    try:
+        unknown = sorted(
+            (
+                name
+                for name in value
+                if name not in (properties or {}) and not any(re.search(pattern, str(name)) for pattern in patterns)
+            ),
+            key=str,
+        )
+    except re.error as error:
+        raise _schema_error(label, _describe_schema_fault(error), skippable=False) from error
+    if not unknown or additional is True:
+        return
+    location = ".".join(str(part) for part in path) or "parameters"
+    if additional is False:
+        message = f"{location}: unexpected parameter(s): {', '.join(repr(name) for name in unknown)}"
+        raise ParameterValidationError(f"{label}.run(): {message}", task=label, errors=[message])
+    if isinstance(additional, dict):
+        # Judged in the root schema's scope so ``$ref`` resolves, with the same local-refs-only
+        # rule and cache as deep validation.
+        validator = _compile_schema(node if root is None else root, label, skippable=False).relaxed_validator.evolve(
+            schema={"type": "object", "additionalProperties": _relax_reference_leaves(additional)}
+        )
+        try:
+            errors = sorted(
+                validator.iter_errors(_as_sent({name: value[name] for name in unknown})),
+                key=lambda error: [str(part) for part in error.absolute_path],
+            )
+        except _SCHEMA_FAULTS as error:
+            raise _schema_error(label, _describe_schema_fault(error), skippable=False) from error
+        if errors:
+            prefix = f"{location}." if path else ""
+            messages = [f"{prefix}{_describe(error)}" for error in errors]
+            raise ParameterValidationError(
+                f"{label}.run(): parameters do not match the task schema:\n  - " + "\n  - ".join(messages),
+                task=label,
+                errors=messages,
+            )
+        return
+    logger.warning(
+        "%s: the task catalogue does not describe these fields at %s: %s. "
+        "Their values are to be submitted as is. Check the field names and supply values ready for the service.",
+        label,
+        location,
+        ", ".join(repr(name) for name in unknown),
+    )
+
+
 def _validate_deep(spec: TaskResource, parameters: dict[str, Any], label: str) -> None:
-    """Deep check: validate the payload, as it will be sent, against the task schema (reference leaves relaxed)."""
+    """Check the published constraints on the payload as it will be sent, relaxing only reference input shapes."""
     validator = _compile(spec, label).relaxed_validator
     try:
         # Rendered parts keep the key uniformly typed: raw paths mix str and int and won't sort.
@@ -547,7 +626,7 @@ def validate_parameters(
 
     :param spec: The discovered task, carrying its ``parameters`` JSON Schema.
     :param parameters: The resolved payload about to be submitted.
-    :param deep: When ``True``, also run full JSON Schema Draft 2020-12 validation.
+    :param deep: When ``True``, check the full JSON Schema Draft 2020-12 constraints.
     :param task_label: A ``topic.task`` label for error messages; derived from ``spec``
         when omitted.
 

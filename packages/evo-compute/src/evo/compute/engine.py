@@ -35,6 +35,9 @@ Both take the same path from there.
 The catalogue is fetched the first time a task is run, or earlier by ``fetch_catalogue()``.
 It is then held by the underlying ``DiscoveryClient``, so repeated runs are served
 from there until its cache expires.
+
+A task can opt into a hand-written surface through ``evo.compute.overrides``.
+Named calls through ``arun`` use the same override as attribute-based calls.
 """
 
 from __future__ import annotations
@@ -52,6 +55,7 @@ from .discovery import DEFAULT_CACHE_TTL_SECONDS, DiscoveryClient
 from .endpoints.models import TaskResource
 from .exceptions import ParameterValidationError
 from .outputs import TaskResult
+from .overrides import load_override
 from .resolution import ReferenceResolver
 from .validation import validate_parameters
 
@@ -90,13 +94,16 @@ def _python_annotation(prop: dict[str, Any]) -> Any:
 def _map_python_names_to_schema_names(spec: TaskResource) -> dict[str, str]:
     """Map each parameter's Python name to the name the task's schema uses.
 
-    Empty when a parameter cannot have a keyword argument of its own: its normalised name
-    is not an identifier, is a reserved word, is ``preview`` (an argument of ``run`` itself),
-    or collides with another parameter's.
+    A task's custom runner can rename parameters through ``PARAMETER_ALIASES``; other names
+    are normalised. Empty when a parameter cannot have a keyword argument of its own: its
+    Python name is not an identifier, is a reserved word, is ``preview`` (an argument of
+    ``run`` itself), or collides with another parameter's.
     """
+    override = load_override(_normalise(spec.topic), _normalise(spec.name))
+    aliases = getattr(override, "PARAMETER_ALIASES", {}) if override is not None else {}
     schema_name_by_python_name: dict[str, str] = {}
     for schema_name in (spec.parameters or {}).get("properties", {}):
-        python_name = _normalise(schema_name)
+        python_name = aliases.get(schema_name, _normalise(schema_name))
         if (
             not python_name.isidentifier()
             or keyword.iskeyword(python_name)
@@ -151,22 +158,42 @@ def _signature_from_schema(spec: TaskResource) -> inspect.Signature:
     return inspect.Signature(parameters, return_annotation=TaskResult)
 
 
-def _check_parameter_names_against_schema(spec: TaskResource, parameters: dict[str, Any], label: str) -> None:
-    """Raise ``ParameterValidationError`` if a required parameter is missing or a parameter is not in the schema.
+def _check_required_parameters_against_schema(spec: TaskResource, parameters: dict[str, Any], label: str) -> None:
+    """Raise ``ParameterValidationError`` if a required schema parameter is missing.
 
     For parameters keyed by the schema's own names: ``arun``'s dictionary, and ``run``'s
     ``**parameters`` fallback. ``signature.bind`` does the same for ``run``'s keyword arguments.
+    Names the schema doesn't declare follow its ``additionalProperties`` rule instead (see
+    ``evo.compute.validation``).
     """
-    schema = spec.parameters or {}
-    properties: dict[str, Any] = schema.get("properties", {})
-    for name in schema.get("required", []):
+    for name in (spec.parameters or {}).get("required", []):
         if name not in parameters:
             detail = f"missing required parameter {name!r}"
             raise ParameterValidationError(f"{label}.run(): {detail}", task=label, errors=[detail])
-    for name in parameters:
-        if name not in properties:
-            detail = f"unexpected parameter {name!r}{_engine_option_hint([name])}"
-            raise ParameterValidationError(f"{label}.run(): {detail}", task=label, errors=[detail])
+
+
+def _reject_engine_options(
+    spec: TaskResource, parameters: dict[str, Any], label: str, *, keyed_by_schema_names: bool = False
+) -> None:
+    """Raise ``ParameterValidationError`` if an engine option was passed as a task parameter.
+
+    Names the schema doesn't declare are otherwise forwarded to the task, so a misplaced
+    ``validate=False`` would be sent as task input instead of turning validation off, and a
+    ``preview`` key in ``arun``'s dictionary instead of opting in to preview.
+
+    :param keyed_by_schema_names: ``parameters`` came from ``arun``'s dictionary rather than
+        ``run``'s keyword arguments, which only changes how the error describes them.
+    """
+    properties = (spec.parameters or {}).get("properties", {}) or {}
+    misplaced = [name for name in parameters if name in (*_ENGINE_OPTIONS, "preview") and name not in properties]
+    if misplaced:
+        names = ", ".join(repr(name) for name in misplaced)
+        if keyed_by_schema_names:
+            unexpected = f"unexpected {'parameter' if len(misplaced) == 1 else 'parameters'} {names}"
+        else:
+            unexpected = f"got an unexpected keyword {'argument' if len(misplaced) == 1 else 'arguments'} {names}"
+        detail = f"{unexpected}{_engine_option_hint(misplaced)}"
+        raise ParameterValidationError(f"{label}.run(): {detail}", task=label, errors=[detail])
 
 
 # Options of ``ComputeClient`` and ``arun``. A task's ``run`` takes only task parameters, so
@@ -209,13 +236,12 @@ class ComputeClient:
     :param context: An authenticated Evo context.
     :param cache_ttl_seconds: How long a discovered task catalogue is cached.
     :param validate: Check the parameters against the task's JSON Schema before submitting
-        (required-field presence, and, under ``deep_validation``, the whole payload).
+        (required-field presence, and, under ``deep_validation``, known value constraints).
         Defaults to ``True``. ``False`` turns off deep validation too, whatever
-        ``deep_validation`` says. It does *not* make the call unchecked: the parameters are
-        still matched to the names the schema declares, so an unknown or missing required
-        parameter is still rejected. That is how the payload is built, not a validation
-        pass, and there is no useful call to make without it.
-    :param deep_validation: Additionally run full JSON Schema Draft 2020-12 validation.
+        ``deep_validation`` says. It does *not* make the call unchecked: required parameters
+        are still checked, and explicit extra-field rules still apply. Custom runners also
+        retain their own parameter checks.
+    :param deep_validation: Additionally check the full JSON Schema Draft 2020-12 constraints.
         Defaults to ``False``. Only consulted when ``validate`` is ``True``.
     :param check_schemas: Check that each referenced geoscience object is of a schema the
         task declares support for. Defaults to following ``validate``. Independent of it
@@ -245,6 +271,11 @@ class ComputeClient:
         self._validate = validate
         self._deep_validation = deep_validation
         self._check_schemas = check_schemas
+
+    @property
+    def context(self) -> IContext:
+        """The context used to submit tasks and load their results."""
+        return self._context
 
     # -- dynamic namespace ------------------------------------------------- #
 
@@ -302,55 +333,73 @@ class ComputeClient:
         validate: bool | None = None,
         deep_validation: bool | None = None,
         check_schemas: bool | None = None,
-    ) -> TaskResult:
-        """Run a task by name and wait for its hydrated results.
+    ) -> Any:
+        """Run a task by name and wait for its results, using its custom runner when one is registered.
 
         ``parameters`` holds the task's parameters exactly as its schema names them, such as
         ``{"target-face-count": 1000}``, so a dictionary built from the published schema can
         be passed as is. Topic and task names may be spelled as the platform publishes them
-        or with underscores.
+        or with underscores. Custom tasks return their native result; other tasks return
+        ``TaskResult``.
 
         :param topic: The task topic.
         :param task: The task name.
         :param parameters: The task parameters, keyed by the names in the task's schema.
         :param preview: Opt in to running a preview task. Defaults to ``False``.
         :param validate: Override the client's schema-validation setting for this call.
-            ``False`` skips deep validation too, but never the check that rejects unknown
-            or missing parameters.
+            ``False`` skips the schema checks, but not the check for required parameters or
+            the schema's explicit extra-field rules.
         :param deep_validation: Override the client's deep-validation setting for this call.
             Only consulted when validation is enabled.
         :param check_schemas: Override the client's supported-schema setting for this call.
             Falls back to ``validate`` when neither is set.
 
-        :return: The hydrated results of the finished job.
+        :return: The results of the finished job.
 
         :raises AttributeError: If the topic does not advertise the task.
         :raises ParameterValidationError: If the parameters or referenced objects fail validation.
         :raises TaskSchemaError: If the task's published schema is itself invalid, so the
             parameters could not be checked against it.
         """
+        options = dict(preview=preview, validate=validate, deep_validation=deep_validation, check_schemas=check_schemas)
+        if (override := load_override(_normalise(topic), _normalise(task))) is not None:
+            return await override.bind(self, topic, task).run_parameters(parameters, **options)
         spec = await self._resolve_spec(topic, task)
-        _check_parameter_names_against_schema(spec, parameters, _task_label(spec))
-        return await self._submit_and_wait(
-            spec,
-            dict(parameters),
-            preview=preview,
-            validate=validate,
-            deep_validation=deep_validation,
-            check_schemas=check_schemas,
-        )
+        label = _task_label(spec)
+        _check_required_parameters_against_schema(spec, parameters, label)
+        _reject_engine_options(spec, parameters, label, keyed_by_schema_names=True)
+        return await self._submit_and_wait(spec, dict(parameters), **options)
 
-    async def _run_with_python_names(self, topic: str, task: str, arguments: dict[str, Any]) -> TaskResult:
+    async def _run_with_python_names(
+        self,
+        topic: str,
+        task: str,
+        arguments: dict[str, Any],
+        *,
+        validate: bool | None = None,
+        deep_validation: bool | None = None,
+        check_schemas: bool | None = None,
+    ) -> TaskResult:
         """Run a task with ``client.<topic>.<task>.run(...)``'s keyword arguments.
 
         The arguments are bound to the task's ``run`` signature, then renamed to the names
-        the task's schema uses before they take the same path as ``arun``.
+        the task's schema uses before they take the same path as ``arun``. Names the
+        signature doesn't have are forwarded as given, for the schema's extra-field rule to
+        judge. A custom runner sends its prepared arguments through here too.
         """
         spec = await self._resolve_spec(topic, task)
         label = _task_label(spec)
         signature = _signature_from_schema(spec)
+        accepts_extra = any(
+            parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in signature.parameters.values()
+        )
+        extra_parameters = (
+            {}
+            if accepts_extra
+            else {name: value for name, value in arguments.items() if name not in signature.parameters}
+        )
         try:
-            bound = signature.bind(**arguments)
+            bound = signature.bind(**{name: value for name, value in arguments.items() if name not in extra_parameters})
         except TypeError as error:
             # ``bind`` doesn't say which task was called, so name it as Python does for a
             # regular function. The original error adds nothing beyond its message, which
@@ -372,8 +421,17 @@ class ComputeClient:
             # ``**parameters`` fallback: ``run`` only takes ``preview`` and ``**parameters``,
             # and the caller already used the schema's names.
             schema_parameters = dict(bound_parameters.pop("parameters", {}))
-            _check_parameter_names_against_schema(spec, schema_parameters, label)
-        return await self._submit_and_wait(spec, schema_parameters, preview=preview)
+            _check_required_parameters_against_schema(spec, schema_parameters, label)
+        schema_parameters.update(extra_parameters)
+        _reject_engine_options(spec, schema_parameters, label)
+        return await self._submit_and_wait(
+            spec,
+            schema_parameters,
+            preview=preview,
+            validate=validate,
+            deep_validation=deep_validation,
+            check_schemas=check_schemas,
+        )
 
     async def _submit_and_wait(
         self,
@@ -439,9 +497,11 @@ class _TopicProxy:
         self._client = client
         self._topic = topic
 
-    def __getattr__(self, name: str) -> _TaskProxy:
+    def __getattr__(self, name: str) -> Any:
         if name.startswith("_"):
             raise AttributeError(name)
+        if (override := load_override(_normalise(self._topic), _normalise(name))) is not None:
+            return override.bind(self._client, self._topic, name)
         return _TaskProxy(self._client, self._topic, name)
 
     def __dir__(self) -> list[str]:
