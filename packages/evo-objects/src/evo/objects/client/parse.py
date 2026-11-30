@@ -98,7 +98,8 @@ def schema(schema_id: str) -> ObjectSchema:
 
 
 def object_metadata(
-    model: models.ListedObject | models.GetObjectResponse | models.PostObjectResponse, environment: Environment
+    model: models.ListedObject | models.GetObjectResponse | models.PostObjectResponse | models.MoveObjectResponse,
+    environment: Environment,
 ) -> ObjectMetadata:
     """Parse an ObjectMetadata from the generated model.
 
@@ -137,6 +138,8 @@ def object_metadata(
         schema_id=schema(schema_id),
         version_id=model.version_id,
         stage=stage_or_none(model.stage),
+        deleted_at=model.deleted_at,
+        deleted_by=user_or_none(model.deleted_by),
     )
 
 

@@ -21,14 +21,17 @@ from dateutil.parser import parse as dateutil_parse
 from data import load_test_data
 from evo.common import HealthCheckType, Page, RequestMethod, ServiceUser, StaticContext
 from evo.common.data import OrderByOperatorEnum
+from evo.common.exceptions import GoneException
 from evo.common.io.exceptions import DataNotFoundError
 from evo.common.test_tools import MockResponse, TestWithConnector, TestWithStorage
 from evo.common.utils import get_header_metadata
 from evo.objects import (
+    DownloadedObject,
     ObjectAPIClient,
     ObjectDataDownload,
     ObjectDataUpload,
     ObjectMetadata,
+    ObjectReference,
     ObjectSchema,
     ObjectVersion,
     SchemaVersion,
@@ -276,7 +279,7 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         self.assertFalse(page_one.is_last)
         self.assert_request_made(
             method=RequestMethod.GET,
-            path=f"{self.instance_base_path}/objects?offset=0&limit=2&deleted=False&permitted_workspaces_only=True&order_by=asc%3Acreated_at&schema_id=test",
+            path=f"{self.instance_base_path}/objects?offset=0&limit=2&deleted=False&order_by=asc%3Acreated_at&schema_id=test",
             headers={"Accept": "application/json"},
         )
         self.transport.request.reset_mock()
@@ -316,7 +319,7 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         self.assertTrue(page_two.is_last)
         self.assert_request_made(
             method=RequestMethod.GET,
-            path=f"{self.instance_base_path}/objects?offset=2&limit=2&permitted_workspaces_only=True",
+            path=f"{self.instance_base_path}/objects?offset=2&limit=2",
             headers={"Accept": "application/json"},
         )
 
@@ -987,6 +990,106 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         actual_error_str = str(cm.exception)
         self.assertEqual(expected_error_str, actual_error_str)
 
+    async def test_move_geoscience_object_by_id(self) -> None:
+        move_object_response = load_test_data("move_object.json")
+        object_id = UUID(int=2)
+        folder_id = UUID(int=9)
+
+        with self.transport.set_http_response(
+            status_code=200, content=json.dumps(move_object_response), headers={"Content-Type": "application/json"}
+        ):
+            moved_object_metadata = await self.object_client.move_geoscience_object_by_id(
+                object_id, name="n.json", folder_path="/B", folder_id=folder_id
+            )
+
+        self.assert_request_made(
+            method=RequestMethod.PATCH,
+            path=f"{self.base_path}/objects/{object_id}",
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            body={"name": "n.json", "folder_path": "/B", "folder_id": str(folder_id)},
+        )
+        self.assertEqual(object_id, moved_object_metadata.id)
+        self.assertEqual("n.json", moved_object_metadata.name)
+        self.assertEqual("B", moved_object_metadata.parent)
+        self.assertEqual("2023-08-03T05:47:18.3402289Z", moved_object_metadata.version_id)
+        self.assertEqual(dateutil_parse("2023-08-05T05:47:18Z"), moved_object_metadata.modified_at)
+
+    async def test_move_geoscience_object_by_id_request_body(self) -> None:
+        move_object_response = load_test_data("move_object.json")
+        object_id = UUID(int=2)
+        folder_id = UUID(int=9)
+        cases = [
+            ("rename only", {"name": "n.json"}, {"name": "n.json", "folder_path": None, "folder_id": None}),
+            ("move by folder path", {"folder_path": "/B"}, {"name": None, "folder_path": "/B", "folder_id": None}),
+            (
+                "move by folder ID",
+                {"folder_id": folder_id},
+                {"name": None, "folder_path": None, "folder_id": str(folder_id)},
+            ),
+        ]
+        for label, kwargs, expected_body in cases:
+            with self.subTest(label):
+                with self.transport.set_http_response(
+                    status_code=200,
+                    content=json.dumps(move_object_response),
+                    headers={"Content-Type": "application/json"},
+                ):
+                    await self.object_client.move_geoscience_object_by_id(object_id, **kwargs)
+
+                self.assert_request_made(
+                    method=RequestMethod.PATCH,
+                    path=f"{self.base_path}/objects/{object_id}",
+                    headers={"Content-Type": "application/json", "Accept": "application/json"},
+                    body=expected_body,
+                )
+
+    async def test_move_geoscience_object_by_id_unchanged_fetches_current_metadata(self) -> None:
+        get_object_response = load_test_data("get_object.json")
+        object_id = UUID(int=2)
+        self.transport.request.side_effect = [
+            MockResponse(status_code=204),
+            MockResponse(
+                status_code=200,
+                content=json.dumps(get_object_response),
+                headers={"Content-Type": "application/json"},
+            ),
+        ]
+
+        object_metadata = await self.object_client.move_geoscience_object_by_id(object_id, name="m.json")
+
+        self.assertEqual(2, self.transport.request.call_count)
+        self.assertEqual(RequestMethod.PATCH, self.transport.request.call_args_list[0].kwargs["method"])
+        self.assert_request_made(
+            method=RequestMethod.GET,
+            path=f"{self.base_path}/objects/{object_id}",
+            headers={"Accept": "application/json"},
+        )
+        self.assertEqual(object_id, object_metadata.id)
+        self.assertEqual("m.json", object_metadata.name)
+        self.assertEqual("A", object_metadata.parent)
+        self.assertEqual(dateutil_parse("2023-08-04T05:47:18Z"), object_metadata.modified_at)
+
+    async def test_move_geoscience_object_by_id_already_exists(self) -> None:
+        already_exists_response = load_test_data("object_already_exists_error.json")
+        object_id = UUID(int=3)
+        with (
+            self.transport.set_http_response(
+                status_code=409,
+                content=json.dumps(already_exists_response),
+                reason="Conflict",
+            ),
+            self.assertRaises(ObjectAlreadyExistsError) as cm,
+        ):
+            await self.object_client.move_geoscience_object_by_id(object_id, name="m.json")
+
+        self.assert_request_made(
+            method=RequestMethod.PATCH,
+            path=f"{self.base_path}/objects/{object_id}",
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            body={"name": "m.json", "folder_path": None, "folder_id": None},
+        )
+        self.assertEqual(UUID(already_exists_response["existing_id"]), cm.exception.existing_id)
+
     async def test_move_geoscience_object_without_uuid_fails(self) -> None:
         existing_pointset = {
             "name": "Sample pointset",
@@ -1154,6 +1257,61 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         # Check geoscience object.
         self.assertEqual(expected_object_dict, actual_object.as_dict())
         self.assertIs(actual_object.schema, actual_metadata.schema_id)
+        self.assertFalse(actual_metadata.is_deleted)
+        self.assertIsNone(actual_metadata.deleted_at)
+        self.assertIsNone(actual_metadata.deleted_by)
+
+    async def test_download_object_by_id_deleted(self) -> None:
+        get_object_response = load_test_data("get_object.json")
+        get_object_response["deleted_at"] = "2023-08-05T05:47:18Z"
+        get_object_response["deleted_by"] = {
+            "id": "00000000-0000-0000-0000-0000000003e9",
+            "name": "Deleting User",
+            "email": "d.user@example.com",
+        }
+        expected_uuid = UUID(int=2)
+        with self.transport.set_http_response(status_code=200, content=json.dumps(get_object_response)):
+            actual_object = await self.object_client.download_object_by_id(expected_uuid, deleted=True)
+
+        self.assert_request_made(
+            method=RequestMethod.GET,
+            path=f"{self.base_path}/objects/{expected_uuid}?deleted=True",
+            headers={"Accept": "application/json", "Accept-Encoding": "gzip"},
+        )
+        actual_metadata = actual_object.metadata
+        self.assertTrue(actual_metadata.is_deleted)
+        self.assertEqual(dateutil_parse("2023-08-05T05:47:18Z"), actual_metadata.deleted_at)
+        self.assertEqual(
+            ServiceUser(id=UUID(int=1001), name="Deleting User", email="d.user@example.com"),
+            actual_metadata.deleted_by,
+        )
+
+    async def test_download_object_by_id_deleted_with_version(self) -> None:
+        get_object_response = load_test_data("get_object.json")
+        expected_uuid = UUID(int=2)
+        expected_version = "2023-08-03T05:47:18.3402289Z"
+        with self.transport.set_http_response(status_code=200, content=json.dumps(get_object_response)):
+            actual_object = await self.object_client.download_object_by_id(
+                expected_uuid, expected_version, deleted=True
+            )
+
+        self.assert_request_made(
+            method=RequestMethod.GET,
+            path=f"{self.base_path}/objects/{expected_uuid}?version={quote(expected_version)}&deleted=True",
+            headers={"Accept": "application/json", "Accept-Encoding": "gzip"},
+        )
+        self.assertFalse(actual_object.metadata.is_deleted)
+
+    async def test_download_object_by_id_deleted_without_flag_raises_gone(self) -> None:
+        with self.transport.set_http_response(status_code=410, content=json.dumps({"status": 410})):
+            with self.assertRaises(GoneException):
+                await self.object_client.download_object_by_id(UUID(int=2))
+
+    async def test_download_deleted_object_by_path_reference_raises(self) -> None:
+        reference = ObjectReference.new(environment=self.environment, object_path="A/m.json")
+        with self.assertRaisesRegex(ValueError, "only supported by object ID"):
+            await DownloadedObject.from_reference(self.connector, reference, deleted=True)
+        self.transport.assert_no_requests()
 
     async def test_download_object_alternate_validation(self) -> None:
         """Test downloading an object with alternate representation of confusable types.
