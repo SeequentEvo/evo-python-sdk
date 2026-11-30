@@ -301,6 +301,7 @@ directly as a context for further API operations.</p>
     <span class="n">reference</span><span class="p">:</span> <span class="n">ObjectReference</span> <span class="o">|</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">cache</span><span class="p">:</span> <span class="n">ICache</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">request_timeout</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">float</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span> <span class="o">|</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">deleted</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DownloadedObject</span>
 </code></pre></div>
 
@@ -385,6 +386,23 @@ a reference.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>deleted</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>When true, deleted objects can also be downloaded, including objects in deleted folders.
+Active objects are still returned. Only supported for references by object ID.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -404,7 +422,8 @@ a reference.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If the reference is invalid, or if the connector base URL does not match the reference hub URL.</p>
+                <p>If the reference is invalid, if the connector base URL does not match the reference hub
+URL, or if <code>deleted</code> is true for a reference by object path.</p>
               </div>
             </td>
           </tr>
@@ -1479,7 +1498,8 @@ nan_description structure.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>A Pandas DataFrame containing the downloaded data.</p>
+                <p>A Pandas DataFrame containing the downloaded data. Column dtypes are derived from the
+Geoscience Object column types; integer and boolean columns use pandas nullable dtypes.</p>
               </div>
             </td>
           </tr>
