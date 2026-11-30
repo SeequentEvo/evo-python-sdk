@@ -244,7 +244,7 @@ class MultiPassResult(KrigingResult):
 
 class MultiPassRunner(
     TaskRunner[MultiPassParameters, MultiPassResultModel, MultiPassResult],
-    topic="geostatistics-ca1ac030",
+    topic="geostatistics",
     task="multi-pass-estimation",
 ):
     """Submit all passes as a single compute job via ``run()`` or directly."""

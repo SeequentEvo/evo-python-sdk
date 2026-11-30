@@ -19,7 +19,7 @@ from evo.compute.tasks import (
     run,
 )
 from evo.compute.tasks.common.runner import TaskRegistry
-from evo.compute.tasks.geostatistics.kriging import BlockDiscretisation, KrigingDiagnostics
+from evo.compute.tasks.geostatistics.kriging import BlockDiscretization, KrigingDiagnostics
 from evo.compute.tasks.geostatistics.multi_pass_estimation import (
     EstimationPass,
     IDWPassParameters,
@@ -50,7 +50,7 @@ class TestMultiPassParameters(TestCase):
             source=self.source,
             search=self.search,
             variogram=VARIOGRAM_URL,
-            block_discretisation=BlockDiscretisation(nx=2),
+            block_discretisation=BlockDiscretization(nx=2),
         )
 
     def make_params(self, **kwargs):
