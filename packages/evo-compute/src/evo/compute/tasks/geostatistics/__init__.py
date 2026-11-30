@@ -15,6 +15,7 @@ This package groups all geostatistics-topic compute tasks:
 
 - **kriging** — Kriging interpolation
 - **multi_pass_estimation** — Sequential kriging, IDW and KNN fallback estimation
+- **combined_estimator** — Independent domain estimators combined into one target update
 - **knn** — K-nearest neighbour estimation
 - **idw** — Inverse distance weighting estimation
 - **break_ties** — Spatial tie-breaking
@@ -40,6 +41,7 @@ Example::
 """
 
 from . import break_ties as _break_ties_module  # noqa: F401
+from . import combined_estimator as _combined_estimator_module  # noqa: F401
 from . import conditional_turning_bands as _conditional_turning_bands_module  # noqa: F401
 from . import conditioned_simulator as _conditioned_simulator_module  # noqa: F401
 from . import continuous_distribution as _continuous_distribution_module  # noqa: F401
@@ -54,6 +56,7 @@ from . import normal_score as _normal_score_module  # noqa: F401
 from . import profit_calculation as _profit_calculation_module  # noqa: F401
 from . import simulation_report as _simulation_report_module  # noqa: F401
 from .break_ties import BreakTiesResult
+from .combined_estimator import CombinedEstimatorResult
 from .conditional_turning_bands import ConditionalTurningBandsResult
 from .declustering import DeclusteringResult
 from .idw import IDWResult
@@ -70,6 +73,7 @@ from .multi_pass_estimation import MultiPassResult
 __all__ = [
     "BlockDiscretization",
     "BreakTiesResult",
+    "CombinedEstimatorResult",
     "ConditionalTurningBandsResult",
     "DeclusteringResult",
     "Filter",

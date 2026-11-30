@@ -27,6 +27,7 @@ from ..common import (
     Filter,
     GeoscienceObjectReference,
     SearchNeighborhood,
+    Target,
     UpdateAttribute,
     attribute_spec,
 )
@@ -44,6 +45,7 @@ from .kriging import (
 )
 
 __all__ = [
+    "INTEGER_ATTRIBUTE_TYPES",
     "EstimationPass",
     "IDWPassParameters",
     "KNNPassParameters",
@@ -53,7 +55,68 @@ __all__ = [
     "MultiPassResultModel",
     "MultiPassRunner",
     "MultiPassTargetResult",
+    "output_spec",
+    "validate_output_attributes",
 ]
+
+
+INTEGER_ATTRIBUTE_TYPES = frozenset(
+    {"integer", "Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64"}
+)
+
+
+def output_spec(raw: Any) -> Any:
+    """Expand an attribute name shorthand, or a typed attribute, into a create/update specification."""
+    return CreateAttribute(name=raw) if isinstance(raw, str) else attribute_spec(raw)
+
+
+def validate_output_attributes(
+    target: Target,
+    outputs: list[tuple[str, CreateAttribute | UpdateAttribute, Any]],
+    diagnostics: KrigingDiagnostics | None,
+    attribute_types: dict[str, tuple[frozenset[str], str]],
+) -> None:
+    """Check that every output belongs to the target object and writes to its own attribute.
+
+    ``outputs`` holds ``(label, spec, raw_value)`` triples, including the estimate; requested
+    diagnostics are appended. ``attribute_types`` maps a label to the existing attribute types it
+    may update and a description used in the error message.
+    """
+    target_object = target.object.split("?", 1)[0]
+    outputs = list(outputs)
+    if diagnostics is not None:
+        for field in KrigingDiagnostics.model_fields:
+            if (spec := getattr(diagnostics, field)) is not None:
+                source = diagnostics._source_objects.get(field)
+                if source is not None and source.split("?", 1)[0] != target_object:
+                    raise ValueError(f"Diagnostic {field!r} belongs to a different object than the target.")
+                outputs.append((field, spec, None))
+
+    claimed_names: set[str] = set()
+    claimed_references: set[str] = set()
+    for label, spec, raw in outputs:
+        if isinstance(raw, AnyTypedAttribute):
+            if raw._obj is None or str(raw._obj.metadata.url).split("?", 1)[0] != target_object:
+                raise ValueError(f"Output {label!r} belongs to a different object than the target.")
+            if (
+                label in attribute_types
+                and isinstance(raw, (Attribute, BlockModelAttribute))
+                and raw.attribute_type not in attribute_types[label][0]
+            ):
+                raise ValueError(f"{label} must be {attribute_types[label][1]} attribute.")
+        name = spec.name if isinstance(spec, CreateAttribute) else None
+        if isinstance(raw, AnyTypedAttribute):
+            name = raw.name
+        elif diagnostics is not None and label in KrigingDiagnostics.model_fields:
+            name = name or diagnostics._attribute_names.get(label)
+        if name is not None:
+            if name in claimed_names:
+                raise ValueError(f"Every output must use a different attribute; duplicate: {name!r}.")
+            claimed_names.add(name)
+        if isinstance(spec, UpdateAttribute):
+            if spec.reference in claimed_references:
+                raise ValueError(f"Every output must use a different attribute; duplicate: {spec.reference!r}.")
+            claimed_references.add(spec.reference)
 
 
 class _EstimationPassParameters(BaseModel):
@@ -156,50 +219,18 @@ class MultiPassParameters(BaseModel):
         raw_index = data.get("pass_index") if isinstance(data, dict) else None
         if isinstance(data, dict):
             data = dict(data)
-            data["pass_index"] = (
-                CreateAttribute(name=raw_index) if isinstance(raw_index, str) else attribute_spec(raw_index)
-            )
+            data["pass_index"] = output_spec(raw_index)
         params = handler(data)
         names = [estimation_pass.name for estimation_pass in params.passes]
         if len(names) != len(set(names)):
             raise ValueError("Pass names must be unique.")
 
-        target_object = params.target.object.split("?", 1)[0]
-        outputs = [("estimate", params.target.attribute, raw_target), ("pass_index", params.pass_index, raw_index)]
-        if params.diagnostics is not None:
-            for field in KrigingDiagnostics.model_fields:
-                if (spec := getattr(params.diagnostics, field)) is not None:
-                    source = params.diagnostics._source_objects.get(field)
-                    if source is not None and source.split("?", 1)[0] != target_object:
-                        raise ValueError(f"Diagnostic {field!r} belongs to a different object than the target.")
-                    outputs.append((field, spec, None))
-
-        claimed_names: set[str] = set()
-        claimed_references: set[str] = set()
-        for label, spec, raw in outputs:
-            if isinstance(raw, AnyTypedAttribute):
-                if raw._obj is None or str(raw._obj.metadata.url).split("?", 1)[0] != target_object:
-                    raise ValueError(f"Output {label!r} belongs to a different object than the target.")
-                if (
-                    label == "pass_index"
-                    and isinstance(raw, (Attribute, BlockModelAttribute))
-                    and raw.attribute_type
-                    not in {"integer", "Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64"}
-                ):
-                    raise ValueError("pass_index must be an integer attribute.")
-            name = spec.name if isinstance(spec, CreateAttribute) else None
-            if isinstance(raw, AnyTypedAttribute):
-                name = raw.name
-            elif params.diagnostics is not None and label not in {"estimate", "pass_index"}:
-                name = name or params.diagnostics._attribute_names.get(label)
-            if name is not None:
-                if name in claimed_names:
-                    raise ValueError(f"Every output must use a different attribute; duplicate: {name!r}.")
-                claimed_names.add(name)
-            if isinstance(spec, UpdateAttribute):
-                if spec.reference in claimed_references:
-                    raise ValueError(f"Every output must use a different attribute; duplicate: {spec.reference!r}.")
-                claimed_references.add(spec.reference)
+        validate_output_attributes(
+            params.target,
+            [("estimate", params.target.attribute, raw_target), ("pass_index", params.pass_index, raw_index)],
+            params.diagnostics,
+            {"pass_index": (INTEGER_ATTRIBUTE_TYPES, "an integer")},
+        )
         return params
 
     @model_serializer(mode="wrap")

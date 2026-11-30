@@ -66,6 +66,7 @@ from .common.runner import TParams, TResult
 
 # Break Ties-specific result types
 from .geostatistics.break_ties import BreakTiesResult
+from .geostatistics.combined_estimator import CombinedEstimatorResult
 
 # Declustering result types
 from .geostatistics.declustering import DeclusteringResult
@@ -177,6 +178,7 @@ __all__ = [
     "AnyOfFilter",
     "BlockDiscretization",
     "BreakTiesResult",
+    "CombinedEstimatorResult",
     "CreateAttribute",
     "DeclusteringResult",
     "Ellipsoid",
