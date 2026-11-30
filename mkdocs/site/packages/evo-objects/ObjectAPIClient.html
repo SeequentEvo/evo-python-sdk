@@ -2080,7 +2080,7 @@ total request timeout. It can also be a pair (tuple) of (connection, read) timeo
             </td>
             <td>
               <div class="doc-md-description">
-                <p>A tuple containing the object metadata and a data model of the requested geoscience object.</p>
+                <p>A DownloadedObject containing the metadata and access methods for the requested geoscience object.</p>
               </div>
             </td>
           </tr>
@@ -2108,6 +2108,7 @@ total request timeout. It can also be a pair (tuple) of (connection, read) timeo
     <span class="n">object_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">,</span>
     <span class="n">version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">request_timeout</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">float</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span> <span class="o">|</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">deleted</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DownloadedObject</span>
 </code></pre></div>
 
@@ -2177,6 +2178,24 @@ total request timeout. It can also be a pair (tuple) of (connection, read) timeo
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>deleted</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>When true, include deleted objects, including objects in deleted folders. Active objects are
+still returned. Use <code>metadata.is_deleted</code> to check whether the downloaded object is deleted. By default,
+downloading a deleted object raises a <code>GoneException</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -2196,7 +2215,7 @@ total request timeout. It can also be a pair (tuple) of (connection, read) timeo
             </td>
             <td>
               <div class="doc-md-description">
-                <p>A tuple containing the object metadata and a data model of the requested geoscience object.</p>
+                <p>A DownloadedObject containing the metadata and access methods for the requested geoscience object.</p>
               </div>
             </td>
           </tr>
