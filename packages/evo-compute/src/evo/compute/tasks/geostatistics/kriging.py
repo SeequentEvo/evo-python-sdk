@@ -35,12 +35,11 @@ Example::
 from __future__ import annotations
 
 from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
-from uuid import UUID
 
 import pandas as pd
 from evo.common import IContext, IFeedback
 from evo.objects import ObjectSchema
-from evo.objects.typed import BaseObject, object_from_reference
+from evo.objects.typed import BaseObject, BlockModel, object_from_reference
 from pydantic import (
     AliasChoices,
     BaseModel,
@@ -504,18 +503,6 @@ class _ObjToDataframeProtocol(Protocol):
     async def to_dataframe(self, *keys: str, fb: IFeedback = ...) -> pd.DataFrame: ...
 
 
-@runtime_checkable
-class _BlockModelToDataFrameProtocol(Protocol):
-    """Protocol for block models that can convert themselves to a DataFrame."""
-
-    async def to_dataframe(
-        self,
-        columns: list[str] | None = None,
-        version_uuid: UUID | Literal["latest"] | None = None,
-        fb: IFeedback = ...,
-    ) -> pd.DataFrame: ...
-
-
 class KrigingDiagnosticsResult(BaseModel):
     """The diagnostic attributes that were written alongside the kriging estimate.
 
@@ -663,10 +650,11 @@ class KrigingResult:
         """
         target_obj = await self.get_target_object()
 
-        if isinstance(target_obj, _ObjToDataframeProtocol):
+        # Checked first: the protocol below only tests for a `to_dataframe` attribute, which block models also have.
+        if isinstance(target_obj, BlockModel):
+            return await target_obj.to_dataframe(columns=list(columns) if columns else None)
+        elif isinstance(target_obj, _ObjToDataframeProtocol):
             return await target_obj.to_dataframe(*columns)
-        elif isinstance(target_obj, _BlockModelToDataFrameProtocol):
-            return target_obj.to_dataframe(columns=list(columns) if columns else None)
         else:
             raise TypeError(
                 f"Don't know how to get DataFrame from {type(target_obj).__name__}. "
