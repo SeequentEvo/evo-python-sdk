@@ -126,9 +126,9 @@ class KNNParameters(BaseModel):
     def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         result = handler(self)
         if self.source_filter is not None:
-            result["source"]["filter"] = self.source_filter.model_dump()
+            result["source"]["filter"] = self.source_filter.model_dump(mode="json", exclude_none=True)
         if self.target_filter is not None:
-            result["target"]["filter"] = self.target_filter.model_dump()
+            result["target"]["filter"] = self.target_filter.model_dump(mode="json", exclude_none=True)
         return result
 
 
