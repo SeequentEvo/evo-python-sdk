@@ -50,6 +50,7 @@ try:
     from evo.blockmodels.typed import RegularBlockModel as BMRegularBlockModel
     from evo.blockmodels.typed import RegularBlockModelData as BMRegularBlockModelData
     from evo.blockmodels.typed import Report, ReportSpecificationData
+    from evo.blockmodels.typed._utils import resolve_dataframe_columns
     from evo.blockmodels.typed.base import BaseTypedBlockModel
 except ImportError:
     _BLOCKMODELS_AVAILABLE = False
@@ -94,7 +95,7 @@ class BlockModel(BaseSpatialObject):
         print(f"Size: {bm.geometry.n_blocks}")
 
         # Access data through the Block Model Service (requires evo-blockmodels)
-        df = await bm.to_dataframe(columns=["*"])
+        df = await bm.to_dataframe()
 
         # Create a new attribute on the block model (requires evo-blockmodels)
         await bm.add_attribute(data_df, "new_attribute")
@@ -177,6 +178,7 @@ class BlockModel(BaseSpatialObject):
 
         async def to_dataframe(
             self,
+            *keys: str,
             columns: list[str] | None = None,
             version_uuid: UUID | None | Literal["latest"] = "latest",
             fb: IFeedback = NoFeedback,
@@ -186,7 +188,8 @@ class BlockModel(BaseSpatialObject):
             This is the preferred method for accessing block model data. It retrieves
             the data from the Block Model Service and returns it as a pandas DataFrame.
 
-            :param columns: List of column names to retrieve. Defaults to all columns ["*"].
+            :param keys: Names of the columns to retrieve. Defaults to all columns.
+            :param columns: Deprecated. Pass column names positionally instead.
             :param version_uuid: Specific version to query. Use "latest" (default) to get the latest version,
                 or None to use the version referenced by this object.
             :param fb: Optional feedback interface for progress reporting.
@@ -197,8 +200,9 @@ class BlockModel(BaseSpatialObject):
                 >>> df = await block_model.to_dataframe()
                 >>> df.head()
             """
+            column_list = resolve_dataframe_columns(keys, columns)
             typed_bm = await self._get_or_create_typed_block_model()
-            return await typed_bm.to_dataframe(columns=columns, version_uuid=version_uuid, fb=fb)
+            return await typed_bm.to_dataframe(*(column_list or ()), version_uuid=version_uuid, fb=fb)
 
         async def refresh(self) -> BlockModel:
             """Refresh this block model object with the latest data from the server.

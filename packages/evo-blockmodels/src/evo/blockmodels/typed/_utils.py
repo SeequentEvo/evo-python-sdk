@@ -11,6 +11,7 @@
 
 """Utility functions for typed block model access."""
 
+import warnings
 from typing import Any
 
 import pandas as pd
@@ -18,6 +19,7 @@ import pyarrow as pa
 
 __all__ = [
     "dataframe_to_pyarrow",
+    "resolve_dataframe_columns",
 ]
 
 # Geometry columns for regular block models
@@ -87,3 +89,25 @@ def get_attribute_columns(df: Any) -> list[str]:
     :return: A list of attribute column names.
     """
     return [col for col in df.columns if col not in GEOMETRY_COLUMNS]
+
+
+def resolve_dataframe_columns(keys: tuple[str, ...], columns: list[str] | None) -> list[str] | None:
+    """Combine positional column names with the deprecated ``columns=`` keyword of ``to_dataframe``.
+
+    Must be called directly from a public ``to_dataframe`` so the deprecation warning points at the caller.
+
+    :param keys: Column names passed positionally.
+    :param columns: Column names passed with the deprecated ``columns=`` keyword.
+    :return: The requested column names, or None if no columns were requested.
+    """
+    if columns is not None:
+        if keys:
+            raise TypeError("Pass column names either positionally or with 'columns=', not both.")
+        warnings.warn(
+            "The 'columns' argument of to_dataframe() is deprecated; pass column names positionally instead, "
+            "e.g. to_dataframe('x', 'y', 'z').",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        return list(columns)
+    return list(keys) if keys else None
