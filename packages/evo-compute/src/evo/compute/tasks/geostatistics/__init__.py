@@ -66,6 +66,7 @@ from .kriging import (
 )
 from .location_wise import LocationWiseResult
 from .multi_pass_estimation import MultiPassResult
+from .search import SearchNeighborhood, SimpleSearchNeighborhood
 
 __all__ = [
     "BlockDiscretization",
@@ -79,4 +80,6 @@ __all__ = [
     "KrigingResult",
     "LocationWiseResult",
     "MultiPassResult",
+    "SearchNeighborhood",
+    "SimpleSearchNeighborhood",
 ]
