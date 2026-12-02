@@ -950,7 +950,7 @@ test = [
 
 [[package]]
 name = "evo-compute"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "packages/evo-compute" }
 dependencies = [
     { name = "evo-blockmodels", extra = ["utils"] },
@@ -1077,7 +1077,7 @@ test = [
 
 [[package]]
 name = "evo-objects"
-version = "0.10.0"
+version = "0.11.0"
 source = { editable = "packages/evo-objects" }
 dependencies = [
     { name = "evo-sdk-common", extra = ["jmespath"] },
@@ -1233,10 +1233,9 @@ test = [
 
 [[package]]
 name = "evo-sdk-common"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "packages/evo-sdk-common" }
 dependencies = [
-    { name = "pure-interface" },
     { name = "pydantic" },
     { name = "python-dateutil" },
 ]
@@ -1288,7 +1287,6 @@ requires-dist = [
     { name = "ipython", marker = "extra == 'notebooks'" },
     { name = "jmespath", marker = "extra == 'jmespath'", specifier = ">=1.0.1" },
     { name = "pillow", marker = "extra == 'notebooks'", specifier = ">=13.0.0" },
-    { name = "pure-interface", specifier = ">=8.0.0" },
     { name = "pydantic", specifier = ">=2" },
     { name = "python-dateutil" },
     { name = "python-dotenv", marker = "extra == 'notebooks'" },
@@ -2685,7 +2683,7 @@ name = "pexpect"
 version = "4.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ptyprocess" },
+    { name = "ptyprocess", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/42/92/cc564bf6381ff43ce1f4d06852fc19a2f11d180f23dc32d9588bee2f149d/pexpect-4.9.0.tar.gz", hash = "sha256:ee7d41123f3c9911050ea2c2dac107568dc43b2d3b0c7557a33212c398ead30f", size = 166450, upload-time = "2023-11-25T09:07:26.339Z" }
 wheels = [
@@ -3039,15 +3037,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/cd/05/0a34433a064256a578f1783a10da6df098ceaa4a57bbeaa96a6c0352786b/pure_eval-0.2.3.tar.gz", hash = "sha256:5f4e983f40564c576c7c8635ae88db5956bb2229d7e9237d03b3c0b0190eaf42", size = 19752, upload-time = "2024-07-21T12:58:21.801Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8e/37/efad0257dc6e593a18957422533ff0f87ede7c9c6ea010a2177d738fb82f/pure_eval-0.2.3-py3-none-any.whl", hash = "sha256:1db8e35b67b3d218d818ae653e27f06c3aa420901fa7b081ca98cbedc874e0d0", size = 11842, upload-time = "2024-07-21T12:58:20.04Z" },
-]
-
-[[package]]
-name = "pure-interface"
-version = "8.3.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/3c/10/d07cf934878084245920e032090e7f70cb57c51b14d4e08cd80200d63748/pure_interface-8.3.0.tar.gz", hash = "sha256:7366cb2804527f62ad99d26751e4eafc4a467a26419b6790f26182f54ce6c192", size = 62443, upload-time = "2026-02-15T20:12:58.706Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d3/4b/3ea4f98b6a4251531674ee261026953d520e4b4b06bfc4541b0a62dd8867/pure_interface-8.3.0-py3-none-any.whl", hash = "sha256:2b1e099fddcc722ad91caeabe0f9c9e171e451febe3865ca08e3612da343306b", size = 31243, upload-time = "2026-02-15T20:12:56.964Z" },
 ]
 
 [[package]]
