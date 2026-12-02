@@ -45,7 +45,7 @@ from .test_kriging_tasks import (
 class TestMultiPassParameters(TestCase):
     def setUp(self):
         self.source = Source(object=POINTSET_URL, attribute="locations.attributes[?name=='grade']")
-        self.search = SearchNeighborhood(ellipsoid=Ellipsoid(ranges=EllipsoidRanges(100, 50, 25)), max_samples=16)
+        self.search = SearchNeighborhood(ellipsoid=Ellipsoid(ranges=EllipsoidRanges(major=100, semi_major=50, minor=25)), max_samples=16)
         self.kriging = KrigingPassParameters(
             source=self.source,
             search=self.search,
@@ -248,7 +248,7 @@ class TestMultiPassResult(IsolatedAsyncioTestCase):
                 target.to_dataframe.assert_awaited_once_with(columns=list(columns) if columns else None)
 
     async def test_run_submits_one_job_with_all_passes(self):
-        search = SearchNeighborhood(ellipsoid=Ellipsoid(ranges=EllipsoidRanges(100, 50, 25)), max_samples=16)
+        search = SearchNeighborhood(ellipsoid=Ellipsoid(ranges=EllipsoidRanges(major=100, semi_major=50, minor=25)), max_samples=16)
         params = MultiPassParameters(
             name="Grade estimation",
             target=Target.new_attribute(GRID_URL, "grade"),
