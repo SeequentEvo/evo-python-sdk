@@ -140,6 +140,7 @@ def object_metadata(
         stage=stage_or_none(model.stage),
         deleted_at=model.deleted_at,
         deleted_by=user_or_none(model.deleted_by),
+        folder_id=model.folder_id,
     )
 
 
@@ -149,7 +150,7 @@ def org_object_metadata(model: models.OrgListedObject, environment: Environment)
     :param model: The model returned by the generated code.
     :param environment: The Evo environment associated with the object.
 
-    :return: An ObjectMetadata instance.
+    :return: An OrgObjectMetadata instance.
     """
     return OrgObjectMetadata(
         environment=dataclasses.replace(environment, workspace_id=model.workspace_id),
@@ -161,8 +162,10 @@ def org_object_metadata(model: models.OrgListedObject, environment: Environment)
         created_by=user_or_none(model.created_by),
         modified_at=model.modified_at,
         modified_by=user_or_none(model.modified_by),
+        parent=model.path.rstrip("/"),
         schema_id=schema(model.schema_),
         stage=stage_or_none(model.stage),
+        folder_id=model.folder_id,
     )
 
 

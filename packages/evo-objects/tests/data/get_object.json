@@ -1,5 +1,6 @@
 {
     "object_path": "A/m.json",
+    "folder_id": "00000000-0000-0000-0000-000000000009",
     "object_id": "00000000-0000-0000-0000-000000000002",
     "object": {
         "schema": "/objects/pointset/1.0.1/pointset.schema.json",

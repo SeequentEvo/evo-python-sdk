@@ -3,6 +3,7 @@
         {
             "name": "m.json",
             "path": "/A/",
+            "folder_id": "00000000-0000-0000-0000-000000000009",
             "geojson_bounding_box_from_workspace_crs": false,
             "object_id": "00000000-0000-0000-0000-000000000002",
             "schema": "/objects/test/1.2.3/test.schema.json",
