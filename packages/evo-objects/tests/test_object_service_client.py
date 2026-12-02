@@ -12,11 +12,13 @@
 import dataclasses
 import datetime
 import json
+from typing import get_type_hints
 from unittest import mock
 from urllib.parse import quote as quote
 from uuid import UUID
 
 from dateutil.parser import parse as dateutil_parse
+from pydantic import TypeAdapter, ValidationError, create_model
 
 from data import load_test_data
 from evo.common import HealthCheckType, Page, RequestMethod, ServiceUser, StaticContext
@@ -737,6 +739,18 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         with self.transport.set_http_response(200, content, headers={"Content-Type": "application/json"}):
             versions = await self.object_client.get_latest_object_versions(object_ids)
         self.assertEqual(versions, {UUID(int=1): "2023-01-01T00:00:00.00000000Z", UUID(int=2): None})
+        annotation = get_type_hints(ObjectAPIClient.get_latest_object_versions)["return"]
+        output = TypeAdapter(create_model("LatestObjectVersionsResult", result=(annotation, ...)))
+        validated = output.validate_python({"result": versions})
+        self.assertEqual(
+            output.dump_python(validated, mode="json", warnings="error"),
+            {
+                "result": {
+                    str(UUID(int=1)): "2023-01-01T00:00:00.00000000Z",
+                    str(UUID(int=2)): None,
+                }
+            },
+        )
         self.assert_request_made(
             method=RequestMethod.PATCH,
             path=f"{self.base_path}/objects",
@@ -769,6 +783,44 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
                 },
                 body=[str(b_id) for b_id in batch],
             )
+
+    async def test_get_latest_object_versions_batch_size_boundaries(self) -> None:
+        for batch_size in (1, 500):
+            with self.subTest(batch_size=batch_size):
+                object_ids = [UUID(int=i) for i in range(batch_size + 1)]
+                batches = [object_ids[:batch_size], object_ids[batch_size:]]
+                responses = [
+                    MockResponse(
+                        status_code=200,
+                        headers={"Content-Type": "application/json"},
+                        content=json.dumps([{"object_id": str(object_id), "version_id": "1"} for object_id in batch]),
+                    )
+                    for batch in batches
+                ]
+                self.transport.request.reset_mock()
+                self.transport.request.side_effect = responses
+                result = await self.object_client.get_latest_object_versions(object_ids, batch_size=batch_size)
+                self.assertEqual(result, {object_id: "1" for object_id in object_ids})
+                self.assertEqual(self.transport.request.call_count, 2)
+                for batch in batches:
+                    self.assert_any_request_made(
+                        method=RequestMethod.PATCH,
+                        path=f"{self.base_path}/objects",
+                        headers={"Accept": "application/json", "Content-Type": "application/json"},
+                        body=[str(object_id) for object_id in batch],
+                    )
+
+    def test_get_latest_object_versions_batch_size_schema(self) -> None:
+        annotation = get_type_hints(ObjectAPIClient.get_latest_object_versions, include_extras=True)["batch_size"]
+        adapter = TypeAdapter(annotation)
+        schema = adapter.json_schema()
+        self.assertEqual(schema["minimum"], 1)
+        self.assertEqual(schema["maximum"], 500)
+        for value in (0, -1, 501, True, False, 1.0, 1.5, "1", None):
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                adapter.validate_json(json.dumps(value))
+        for value in (1, 500):
+            self.assertEqual(adapter.validate_json(json.dumps(value)), value)
 
     async def test_create_geoscience_object(self) -> None:
         get_object_response = load_test_data("get_object.json")

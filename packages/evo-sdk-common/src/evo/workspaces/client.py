@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from pydantic.type_adapter import TypeAdapter
 
 from evo.common import APIConnector, HealthCheckType, IContext, Page, ServiceHealth
+from evo.common.mcp import mcp_tool
 from evo.common.utils import get_service_health, parse_order_by
 
 from . import parse
@@ -105,6 +106,10 @@ class WorkspaceAPIClient:
         """
         return await get_service_health(self._connector, "workspace", check_type=check_type)
 
+    @mcp_tool(
+        effect="read",
+        description="List users and their roles in the specified workspace, optionally filtered by user ID.",
+    )
     async def list_user_roles(
         self,
         workspace_id: UUID,
@@ -118,6 +123,7 @@ class WorkspaceAPIClient:
 
         return [parse.user_model(item) for item in response.results]
 
+    @mcp_tool(effect="read", description="Get the current user's role in the specified workspace.")
     async def get_current_user_role(
         self,
         workspace_id: UUID,
@@ -129,6 +135,7 @@ class WorkspaceAPIClient:
 
         return parse.user_role_model(response)
 
+    @mcp_tool(effect="destructive", description="Set the workspace role for the specified user ID.")
     async def assign_user_role(
         self,
         workspace_id: UUID,
@@ -144,6 +151,7 @@ class WorkspaceAPIClient:
 
         return parse.user_role_model(response)
 
+    @mcp_tool(effect="destructive", description="Set the workspace role for the specified user email address.")
     async def assign_user_role_by_email(
         self,
         workspace_id: UUID,
@@ -159,6 +167,7 @@ class WorkspaceAPIClient:
 
         return parse.user_role_model(response)
 
+    @mcp_tool(effect="destructive", description="Remove the specified user's role from the workspace.")
     async def delete_user_role(
         self,
         workspace_id: UUID,
@@ -207,6 +216,13 @@ class WorkspaceAPIClient:
             items=[parse.workspace_model(item, self._org_id, self._connector.base_url) for item in response.results],
         )
 
+    @mcp_tool(
+        effect="read",
+        description=(
+            "List accessible workspaces in the current instance with optional filtering and sorting. "
+            "Follows all remaining pages from offset; limit is the page size, not a total result cap."
+        ),
+    )
     async def list_all_workspaces(
         self,
         limit: int | None = None,
@@ -301,12 +317,17 @@ class WorkspaceAPIClient:
             items=[parse.workspace_basic_model(item) for item in response.results],
         )
 
+    @mcp_tool(
+        effect="read",
+        description="Get workspace metadata by ID in the current instance, optionally including a deleted workspace.",
+    )
     async def get_workspace(self, workspace_id: UUID, deleted: bool = False) -> Workspace:
         response = await self._workspaces_api.get_workspace(
             org_id=str(self._org_id), workspace_id=str(workspace_id), deleted=deleted
         )
         return parse.workspace_model(response.root, self._org_id, self._connector.base_url)
 
+    @mcp_tool(effect="destructive")
     async def delete_workspace(
         self,
         workspace_id: UUID,
@@ -322,6 +343,7 @@ class WorkspaceAPIClient:
             workspace_id=str(workspace_id),
         )
 
+    @mcp_tool(effect="additive")
     async def create_workspace(
         self,
         name: str,
@@ -374,6 +396,7 @@ class WorkspaceAPIClient:
         )
         return parse.workspace_model(model.root, self._org_id, self._connector.base_url)
 
+    @mcp_tool(effect="destructive")
     async def update_workspace(
         self,
         workspace_id: UUID,
@@ -425,6 +448,7 @@ class WorkspaceAPIClient:
         )
         return parse.workspace_model(model.root, self._org_id, self._connector.base_url)
 
+    @mcp_tool(effect="additive")
     async def restore_deleted_workspace(self, workspace_id: UUID) -> None:
         """
         Restore a deleted workspace by workspace id.
@@ -470,6 +494,7 @@ class WorkspaceAPIClient:
             items=[parse.instance_user_with_email_model(item) for item in response.results],
         )
 
+    @mcp_tool(effect="read")
     async def list_all_instance_users(
         self, limit: int | None = None, offset: int | None = None
     ) -> list[InstanceUserWithEmail]:
@@ -499,6 +524,14 @@ class WorkspaceAPIClient:
                 return results
             offset += limit
 
+    @mcp_tool(
+        effect="destructive",
+        description=(
+            "Add users to the current instance or invite them by email, with role IDs for each email. "
+            "Classified conservatively as destructive because existing-member role handling is unspecified. "
+            "Check membership and roles before retrying."
+        ),
+    )
     async def add_users_to_instance(self, users: dict[str, list[UUID]]) -> AddedInstanceUsers:
         """
         Adds users to the instance.
@@ -548,6 +581,7 @@ class WorkspaceAPIClient:
             items=[parse.instance_user_invitation_model(item) for item in response.results],
         )
 
+    @mcp_tool(effect="destructive")
     async def delete_instance_user_invitation(self, invitation_id: UUID) -> None:
         """
         Deletes an instance user invitation.
@@ -557,6 +591,7 @@ class WorkspaceAPIClient:
             org_id=str(self._org_id), invitation_id=str(invitation_id)
         )
 
+    @mcp_tool(effect="read")
     async def list_instance_roles(self) -> list[InstanceRoleWithPermissions]:
         """
         Returns the list of roles available in the instance.
@@ -566,6 +601,7 @@ class WorkspaceAPIClient:
         response = await self._instance_users_api.list_instance_user_roles(org_id=str(self._org_id))
         return [parse.instance_user_role_model(item) for item in response.roles]
 
+    @mcp_tool(effect="destructive")
     async def remove_instance_user(self, user_id: UUID) -> None:
         """
         Removes a user from the instance.
@@ -573,6 +609,7 @@ class WorkspaceAPIClient:
         """
         await self._instance_users_api.remove_instance_user(org_id=str(self._org_id), user_id=str(user_id))
 
+    @mcp_tool(effect="destructive")
     async def update_instance_user_roles(self, user_id: UUID, roles: list[UUID]) -> InstanceUser:
         """
         Updates the roles of an instance user.
@@ -589,6 +626,7 @@ class WorkspaceAPIClient:
         )
         return parse.instance_user_model(response)
 
+    @mcp_tool(effect="read")
     async def get_ims_users(self, email: str) -> list[ImsUser]:
         """Get IMS users matching an email address.
 
@@ -598,6 +636,7 @@ class WorkspaceAPIClient:
         response = await self._groups_api.get_ims_users(org_id=str(self._org_id), email=email)
         return [parse.ims_user_model(user) for user in response.users or []]
 
+    @mcp_tool(effect="read")
     async def get_group_description(self, group_id: UUID, api_preview: str | None = None) -> ImsGroupDetail:
         """Get IMS group details.
 
@@ -610,6 +649,7 @@ class WorkspaceAPIClient:
         )
         return parse.ims_group_detail_model(response)
 
+    @mcp_tool(effect="read")
     async def list_ims_group_members(self, group_id: UUID, api_preview: str | None = None) -> list[ImsUser]:
         """List the users in an IMS group.
 
@@ -622,6 +662,7 @@ class WorkspaceAPIClient:
         )
         return [parse.ims_user_model(user) for user in response.users or []]
 
+    @mcp_tool(effect="read")
     async def list_ims_groups(self, api_preview: str | None = None) -> list[ImsGroup]:
         """List IMS groups in the organization.
 
@@ -631,6 +672,7 @@ class WorkspaceAPIClient:
         response = await self._groups_api.list_ims_groups(org_id=str(self._org_id), api_preview=api_preview)
         return [parse.ims_group_model(group) for group in response]
 
+    @mcp_tool(effect="read")
     async def list_instance_groups(self, api_preview: str | None = None) -> list[InstanceGroup]:
         """List instance groups.
 
@@ -642,6 +684,7 @@ class WorkspaceAPIClient:
         )
         return [parse.instance_group_model(group) for group in response.groups]
 
+    @mcp_tool(effect="destructive")
     async def update_instance_group_members(
         self, group_id: UUID, ims_groups: list[str], api_preview: str | None = None
     ) -> UpdatedInstanceGroupMembers:
@@ -692,6 +735,7 @@ class WorkspaceAPIClient:
             additional_headers={"Content-Type": content_type},
         )
 
+    @mcp_tool(effect="destructive")
     async def delete_thumbnail(self, workspace_id: UUID) -> None:
         """
         deletes the thumbnail image for a workspace.
