@@ -304,11 +304,11 @@ class ObjectAPIClient(BaseAPIClient):
             return ObjectDataClient(environment=self._environment, connector=self._connector, cache=cache)
 
     @mcp_tool(
-        effect="destructive",
+        effect="additive",
         description=(
-            "Upload a full geoscience object definition to a path in the current workspace. "
-            "An existing path creates a new version rather than guaranteeing a new object. "
-            "The definition must not contain a UUID. Check the path and existing versions before retrying."
+            "Create a geoscience object at a path in the current workspace from a full object definition. "
+            "The definition must not contain a UUID. Use an unused path to create a distinct object. "
+            "Check the path and any current version before retrying."
         ),
     )
     async def create_geoscience_object(
@@ -583,7 +583,7 @@ class ObjectAPIClient(BaseAPIClient):
             request_timeout=request_timeout,
         )
 
-    @mcp_tool(effect="additive")
+    @mcp_tool(effect="destructive")
     async def restore_geoscience_object(
         self, object_id: UUID, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> None | ObjectMetadata:

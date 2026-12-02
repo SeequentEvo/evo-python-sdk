@@ -448,7 +448,7 @@ class WorkspaceAPIClient:
         )
         return parse.workspace_model(model.root, self._org_id, self._connector.base_url)
 
-    @mcp_tool(effect="additive")
+    @mcp_tool(effect="destructive")
     async def restore_deleted_workspace(self, workspace_id: UUID) -> None:
         """
         Restore a deleted workspace by workspace id.

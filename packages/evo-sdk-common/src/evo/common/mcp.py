@@ -28,7 +28,7 @@ class McpToolMetadata:
     """Describe an operation's effects and optionally provide agent-facing text.
 
     ``read`` does not change service data. ``additive`` adds data without replacing
-    or removing existing information. ``destructive`` may replace or remove it.
+    or removing existing information. ``destructive`` may change or remove existing data.
     These classifications do not grant permission or guarantee idempotency.
     """
 

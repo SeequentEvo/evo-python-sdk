@@ -347,7 +347,7 @@ class FileAPIClient(BaseAPIClient):
             initial_url=response.upload,
         )
 
-    @mcp_tool(effect="additive")
+    @mcp_tool(effect="destructive")
     async def restore_file_by_id(self, file_id: UUID) -> FileMetadata | None:
         """Restore a deleted file by ID.
 

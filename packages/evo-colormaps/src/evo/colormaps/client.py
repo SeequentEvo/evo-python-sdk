@@ -256,11 +256,10 @@ class ColormapAPIClient(BaseAPIClient):
         return [self._colormap_metadata_from_endpoint_model(model) for model in response.colormaps]
 
     @mcp_tool(
-        effect="destructive",
+        effect="additive",
         description=(
             "Associate a colormap with an object attribute in the current workspace. "
-            "Classified conservatively as destructive because existing-association handling is unspecified. "
-            "Inspect current associations before retrying."
+            "Only missing associations are added."
         ),
     )
     async def create_association(self, object_id: UUID, association: Association) -> AssociationMetadata:
@@ -284,11 +283,11 @@ class ColormapAPIClient(BaseAPIClient):
         return self._association_metadata_from_endpoint_model(response, object_id)
 
     @mcp_tool(
-        effect="destructive",
+        effect="additive",
         description=(
             "Associate colormaps with object attributes in the current workspace in batches of up to 128. "
-            "Classified conservatively as destructive because existing-association handling is unspecified. "
-            "Earlier batches can remain applied if a later batch fails. Inspect current associations before retrying."
+            "Only missing associations are added. "
+            "Earlier batches can remain applied if a later batch fails."
         ),
     )
     async def create_batch_associations(
