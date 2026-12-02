@@ -1,0 +1,175 @@
+name: "Dependabot Triage"
+
+# Triage only: maintains ONE issue listing open Dependabot alerts and stale or
+# failing Dependabot PRs. It never merges, approves, pushes or bypasses checks.
+# See docs/dependency-management.md.
+
+on:
+  schedule:
+    - cron: '0 20 * * 0' # Monday morning NZ time
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print the report to the job summary without touching issues"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: dependabot-triage
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    name: Triage Dependabot alerts and PRs
+    runs-on: ubuntu-latest
+    if: github.repository == 'SeequentEvo/evo-python-sdk' # change when copying to another repo
+    steps:
+      - name: Triage
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          # GITHUB_TOKEN cannot read Dependabot alerts. Provide a secret holding a
+          # fine-grained PAT/GitHub App token with "Dependabot alerts: read".
+          ALERTS_TOKEN: ${{ secrets.DEPENDABOT_ALERTS_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        with:
+          script: |
+            // ---- Config (the only repo-specific part) ----
+            const ISSUE_LABEL = 'dependabot-triage';
+            const ISSUE_TITLE = 'Dependabot triage: open alerts and pull requests';
+            const STALE_PR_DAYS = 7;
+            // -----------------------------------------------
+
+            const { owner, repo } = context.repo;
+            const dryRun = process.env.DRY_RUN === 'true';
+            const DAY = 86400000;
+            const ageDays = (iso) => Math.floor((Date.now() - new Date(iso).getTime()) / DAY);
+            const sevRank = { critical: 0, high: 1, medium: 2, low: 3 };
+            const major = (v) => (String(v || '').match(/\d+/) || [null])[0];
+
+            // --- Dependabot alerts (needs a token with alerts access) ---
+            let alerts = [];
+            let alertsNote = null;
+            const alertClient = process.env.ALERTS_TOKEN ? getOctokit(process.env.ALERTS_TOKEN) : github;
+            try {
+              alerts = await alertClient.paginate(alertClient.rest.dependabot.listAlertsForRepo, {
+                owner, repo, state: 'open', per_page: 100,
+              });
+            } catch (e) {
+              alertsNote = `Could not read Dependabot alerts (HTTP ${e.status}): ${e.message}. ` +
+                'Add a DEPENDABOT_ALERTS_TOKEN secret (see docs/dependency-management.md).';
+              core.warning(alertsNote);
+            }
+            alerts.sort((a, b) =>
+              (sevRank[a.security_vulnerability.severity] ?? 9) - (sevRank[b.security_vulnerability.severity] ?? 9) ||
+              new Date(a.created_at) - new Date(b.created_at));
+
+            // --- Open Dependabot PRs ---
+            const prs = (await github.paginate(github.rest.pulls.list, {
+              owner, repo, state: 'open', per_page: 100,
+            })).filter((p) => p.user.login === 'dependabot[bot]');
+
+            const prRows = [];
+            for (const pr of prs) {
+              const sha = pr.head.sha;
+              const checks = await github.paginate(github.rest.checks.listForRef, {
+                owner, repo, ref: sha, per_page: 100,
+              });
+              const failing = checks
+                .filter((c) => ['failure', 'timed_out', 'cancelled', 'action_required'].includes(c.conclusion))
+                .map((c) => c.name);
+              const status = await github.rest.repos.getCombinedStatusForRef({ owner, repo, ref: sha });
+              for (const s of status.data.statuses) {
+                if (['failure', 'error'].includes(s.state)) failing.push(s.context);
+              }
+              // Major bumps: parse "from X to Y" in title and "Updates `pkg` from X to Y" in body
+              const text = `${pr.title}\n${pr.body || ''}`;
+              const bumps = [...text.matchAll(/from v?([\w.\-]+) to v?([\w.\-]+)/g)];
+              const isMajor = bumps.some((m) => major(m[1]) !== null && major(m[1]) !== major(m[2]));
+              const age = ageDays(pr.created_at);
+              const flags = [];
+              if (age > STALE_PR_DAYS) flags.push(`stale (${age}d)`);
+              if (failing.length) flags.push(`failing: ${[...new Set(failing)].join(', ')}`);
+              if (isMajor) flags.push('major bump');
+              if (pr.mergeable_state === 'dirty') flags.push('merge conflicts');
+              if (flags.length) prRows.push({ pr, age, flags, manual: failing.length > 0 || isMajor || pr.mergeable_state === 'dirty' });
+            }
+
+            // --- Build report ---
+            const manualItems = [];
+            const lines = [];
+            lines.push(`_Updated ${new Date().toISOString()} by [workflow run](${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId})._`, '');
+            if (alertsNote) lines.push(`> ⚠️ ${alertsNote}`, '');
+
+            lines.push(`## Open Dependabot alerts (${alerts.length})`, '');
+            if (alerts.length) {
+              lines.push('| Severity | Package | Ecosystem | Patched version | Age | Alert |', '|---|---|---|---|---|---|');
+              for (const a of alerts) {
+                const v = a.security_vulnerability;
+                const patched = v.first_patched_version?.identifier;
+                if (!patched) manualItems.push(`Alert [#${a.number}](${a.html_url}) (${a.dependency.package.name}): no patched version available`);
+                lines.push(`| ${v.severity} | ${a.dependency.package.name} | ${a.dependency.package.ecosystem} | ${patched ?? '**none**'} | ${ageDays(a.created_at)}d | [#${a.number}](${a.html_url}) |`);
+              }
+            } else if (!alertsNote) {
+              lines.push('None 🎉');
+            }
+
+            lines.push('', `## Dependabot PRs needing attention (${prRows.length})`, '');
+            if (prRows.length) {
+              lines.push('| PR | Age | Flags |', '|---|---|---|');
+              for (const r of prRows) {
+                lines.push(`| [#${r.pr.number}](${r.pr.html_url}) ${r.pr.title.replace(/\|/g, '\\|')} | ${r.age}d | ${r.flags.join('; ')} |`);
+                if (r.manual) manualItems.push(`PR [#${r.pr.number}](${r.pr.html_url}): ${r.flags.join('; ')}`);
+              }
+            } else {
+              lines.push(`No open Dependabot PRs older than ${STALE_PR_DAYS} days, failing checks, or major bumps.`);
+            }
+
+            if (manualItems.length) {
+              lines.push('', '## 🔧 Manual intervention needed', '', ...manualItems.map((i) => `- ${i}`));
+            }
+            lines.push('', '---', 'Dismiss alerts that do not apply with a reason, or add ignore rules to `.github/dependabot.yml`. See `docs/dependency-management.md`.');
+            const body = lines.join('\n');
+            const clean = alerts.length === 0 && prRows.length === 0 && !alertsNote;
+
+            await core.summary.addRaw(body).write();
+            if (dryRun) { core.info('Dry run: issue not modified.'); return; }
+
+            // --- Create / update / close the single tracking issue ---
+            try {
+              await github.rest.issues.getLabel({ owner, repo, name: ISSUE_LABEL });
+            } catch (e) {
+              if (e.status !== 404) throw e;
+              await github.rest.issues.createLabel({
+                owner, repo, name: ISSUE_LABEL, color: 'ededed',
+                description: 'Tracking issue maintained by the Dependabot triage workflow',
+              });
+            }
+            const existing = (await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, labels: ISSUE_LABEL, state: 'all', per_page: 100,
+            })).filter((i) => !i.pull_request).sort((a, b) => a.number - b.number);
+            const open = existing.find((i) => i.state === 'open') ?? null;
+            const last = existing[existing.length - 1] ?? null;
+
+            if (clean) {
+              if (open) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: open.number, body });
+                await github.rest.issues.update({ owner, repo, issue_number: open.number, state: 'closed', state_reason: 'completed', body });
+                core.info(`Closed issue #${open.number}: clean.`);
+              } else {
+                core.info('Clean; no open tracking issue.');
+              }
+              return;
+            }
+            const target = open ?? last;
+            if (target) {
+              await github.rest.issues.update({ owner, repo, issue_number: target.number, title: ISSUE_TITLE, body, state: 'open' });
+              core.info(`Updated issue #${target.number}.`);
+            } else {
+              const created = await github.rest.issues.create({ owner, repo, title: ISSUE_TITLE, body, labels: [ISSUE_LABEL] });
+              core.info(`Created issue #${created.data.number}.`);
+            }
