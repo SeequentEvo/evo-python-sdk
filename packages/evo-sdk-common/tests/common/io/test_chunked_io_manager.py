@@ -19,8 +19,10 @@ from threading import Lock
 from unittest import mock
 
 from parameterized import parameterized
+from pure_interface import AdaptionError, adapts
 
 from evo.common.exceptions import RetryError
+from evo.common.interfaces import IFeedback
 from evo.common.io import ChunkedIOManager, ChunkedIOTracker, ChunkMetadata
 from evo.common.io.exceptions import ChunkedIOError
 from evo.common.io.interfaces import IDestination, ISource
@@ -282,9 +284,29 @@ class TestChunkedIOManager(unittest.IsolatedAsyncioTestCase):
         source = _TestIO(content=self.DATA)
         destination = _TestIO()
 
-        with self.assertRaisesRegex(TypeError, "does not implement IFeedback"):
+        with self.assertRaises(AdaptionError):
             await self.manager.run(source, destination, fb=object())
 
-        # The isinstance check runs before any transfer starts.
         self.assertFalse(self.manager.is_complete())
         self.assertEqual(b"", destination.get_raw_content())
+
+    async def test_run_adapts_registered_feedback(self) -> None:
+        class FeedbackTarget:
+            def __init__(self) -> None:
+                self.updates: list[float] = []
+
+        @adapts(FeedbackTarget)
+        class FeedbackAdapter(IFeedback):
+            def __init__(self, target: FeedbackTarget) -> None:
+                self.target = target
+
+            def progress(self, progress: float, message: str | None = None) -> None:
+                self.target.updates.append(progress)
+
+        feedback = FeedbackTarget()
+        destination = _TestIO()
+
+        await self.manager.run(_TestIO(content=self.DATA), destination, fb=feedback)
+
+        self.assertEqual(self.DATA, destination.get_raw_content())
+        self.assertEqual(1.0, feedback.updates[-1])

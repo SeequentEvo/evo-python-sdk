@@ -1233,9 +1233,10 @@ test = [
 
 [[package]]
 name = "evo-sdk-common"
-version = "0.6.0"
+version = "0.7.1"
 source = { editable = "packages/evo-sdk-common" }
 dependencies = [
+    { name = "pure-interface" },
     { name = "pydantic" },
     { name = "python-dateutil" },
 ]
@@ -1287,6 +1288,7 @@ requires-dist = [
     { name = "ipython", marker = "extra == 'notebooks'" },
     { name = "jmespath", marker = "extra == 'jmespath'", specifier = ">=1.0.1" },
     { name = "pillow", marker = "extra == 'notebooks'", specifier = ">=13.0.0" },
+    { name = "pure-interface", specifier = ">=8.7.0" },
     { name = "pydantic", specifier = ">=2" },
     { name = "python-dateutil" },
     { name = "python-dotenv", marker = "extra == 'notebooks'" },
@@ -3037,6 +3039,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/cd/05/0a34433a064256a578f1783a10da6df098ceaa4a57bbeaa96a6c0352786b/pure_eval-0.2.3.tar.gz", hash = "sha256:5f4e983f40564c576c7c8635ae88db5956bb2229d7e9237d03b3c0b0190eaf42", size = 19752, upload-time = "2024-07-21T12:58:21.801Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8e/37/efad0257dc6e593a18957422533ff0f87ede7c9c6ea010a2177d738fb82f/pure_eval-0.2.3-py3-none-any.whl", hash = "sha256:1db8e35b67b3d218d818ae653e27f06c3aa420901fa7b081ca98cbedc874e0d0", size = 11842, upload-time = "2024-07-21T12:58:20.04Z" },
+]
+
+[[package]]
+name = "pure-interface"
+version = "8.7.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e4/ff/82abf81dd8baf8ad53c556628b17db1b5bcb0a437e54b7404757a2756906/pure_interface-8.7.0.tar.gz", hash = "sha256:6224104db099748f3cd40a100fedc1bba2693de3f7d98e70864e2bc5f0ec5abf", size = 65735, upload-time = "2026-12-01T01:43:40.195Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cc/ed/3289099a65bae459675a91fbc533e92e11337fc9d09e01790798a0ef413c/pure_interface-8.7.0-py3-none-any.whl", hash = "sha256:9dabbf5c413388641d1abecaae4df023120459299dfe7f4d750a51ac43792c81", size = 31786, upload-time = "2026-12-01T01:43:37.827Z" },
 ]
 
 [[package]]
