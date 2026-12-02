@@ -45,7 +45,9 @@ def _domain_filter(*values: str) -> Filter:
 class TestCombinedParameters(TestCase):
     def setUp(self):
         self.source = Source(object=POINTSET_URL, attribute="locations.attributes[?name=='grade']")
-        self.search = SearchNeighborhood(ellipsoid=Ellipsoid(ranges=EllipsoidRanges(100, 50, 25)), max_samples=16)
+        self.search = SearchNeighborhood(
+            ellipsoid=Ellipsoid(ranges=EllipsoidRanges(major=100, semi_major=50, minor=25)), max_samples=16
+        )
         self.kriging = KrigingPassParameters(source=self.source, search=self.search, variogram=VARIOGRAM_URL)
         self.idw = IDWPassParameters(source=self.source, search=self.search, power=2)
         self.knn = KNNPassParameters(source=self.source, search=self.search)
@@ -231,7 +233,9 @@ class TestCombinedResult(IsolatedAsyncioTestCase):
         self.assertNotIn("Attribute", str(result))
 
     async def test_run_submits_one_job_with_all_domains(self):
-        search = SearchNeighborhood(ellipsoid=Ellipsoid(ranges=EllipsoidRanges(100, 50, 25)), max_samples=16)
+        search = SearchNeighborhood(
+            ellipsoid=Ellipsoid(ranges=EllipsoidRanges(major=100, semi_major=50, minor=25)), max_samples=16
+        )
         knn = KNNPassParameters(source=Source(object=POINTSET_URL, attribute="grade"), search=search)
         params = CombinedParameters(
             name="Combined grade",
