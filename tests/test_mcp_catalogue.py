@@ -601,7 +601,8 @@ def test_completeness_checks_reject_pattern_alias_without_other_opt_ins(
         encoding="utf-8",
     )
     monkeypatch.setattr(sys.modules[__name__], "MANIFESTS", [*MANIFESTS, manifest])
-    with pytest.raises(AssertionError, match=r"evo/audit_example/__init__\.py:5: unsupported mcp_tool reference"):
+    expected_error = f"{module.relative_to(tmp_path / 'src')}:5: unsupported mcp_tool reference"
+    with pytest.raises(AssertionError, match=f"^{re.escape(expected_error)}"):
         check()
 
 
