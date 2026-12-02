@@ -1,4 +1,4 @@
-"""Tests for the combined estimator service contract and typed inputs."""
+"""Tests for the combined estimation service contract and typed inputs."""
 
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -8,7 +8,7 @@ from evo.objects.typed import BlockModelAttribute, BlockModelPendingAttribute
 from pydantic import ValidationError
 
 from evo.compute.tasks import (
-    CombinedEstimatorResult,
+    CombinedResult,
     Ellipsoid,
     EllipsoidRanges,
     Filter,
@@ -19,11 +19,11 @@ from evo.compute.tasks import (
     run,
 )
 from evo.compute.tasks.common.runner import TaskRegistry
-from evo.compute.tasks.geostatistics.combined_estimator import (
-    CombinedEstimatorParameters,
-    CombinedEstimatorResultModel,
-    CombinedEstimatorRunner,
-    CombinedEstimatorTargetResult,
+from evo.compute.tasks.geostatistics.combined_estimation import (
+    CombinedParameters,
+    CombinedResultModel,
+    CombinedRunner,
+    CombinedTargetResult,
     DomainEstimator,
     MultiPassEstimator,
 )
@@ -42,7 +42,7 @@ def _domain_filter(*values: str) -> Filter:
     return Filter(where=FilterCondition(attribute="domain", operator="in", values=list(values)))
 
 
-class TestCombinedEstimatorParameters(TestCase):
+class TestCombinedParameters(TestCase):
     def setUp(self):
         self.source = Source(object=POINTSET_URL, attribute="locations.attributes[?name=='grade']")
         self.search = SearchNeighborhood(ellipsoid=Ellipsoid(ranges=EllipsoidRanges(100, 50, 25)), max_samples=16)
@@ -51,7 +51,7 @@ class TestCombinedEstimatorParameters(TestCase):
         self.knn = KNNPassParameters(source=self.source, search=self.search)
 
     def make_params(self, **kwargs):
-        return CombinedEstimatorParameters(
+        return CombinedParameters(
             **{
                 "name": "Combined grade",
                 "target": Target.new_attribute(GRID_URL, "grade"),
@@ -105,10 +105,8 @@ class TestCombinedEstimatorParameters(TestCase):
         self.assertEqual(payload["estimators"][0]["parameters"]["type"], "kriging")
 
     def test_runner_registration(self):
-        self.assertIs(TaskRegistry().get_runner_for_params(self.make_params()), CombinedEstimatorRunner)
-        self.assertEqual(
-            (CombinedEstimatorRunner.topic, CombinedEstimatorRunner.task), ("geostatistics", "combined-estimator")
-        )
+        self.assertIs(TaskRegistry().get_runner_for_params(self.make_params()), CombinedRunner)
+        self.assertEqual((CombinedRunner.topic, CombinedRunner.task), ("geostatistics", "combined-estimation"))
 
     def test_invalid_names_and_estimators(self):
         same_passes = [EstimationPass(name="same", parameters=self.idw)] * 2
@@ -125,7 +123,7 @@ class TestCombinedEstimatorParameters(TestCase):
 
     def test_estimated_by_is_required(self):
         with self.assertRaises(ValidationError):
-            CombinedEstimatorParameters(
+            CombinedParameters(
                 name="Combined grade",
                 target=Target.new_attribute(GRID_URL, "grade"),
                 estimators=[DomainEstimator(name="ore", parameters=self.idw)],
@@ -186,12 +184,12 @@ class TestCombinedEstimatorParameters(TestCase):
         self.assertEqual(payload["estimators"][0]["filter"]["where"]["attribute"], "attributes[?name=='GM']")
 
 
-class TestCombinedEstimatorResult(IsolatedAsyncioTestCase):
+class TestCombinedResult(IsolatedAsyncioTestCase):
     def setUp(self):
         self.context = MagicMock()
-        self.model = CombinedEstimatorResultModel(
+        self.model = CombinedResultModel(
             message="Combined estimation completed.",
-            target=CombinedEstimatorTargetResult(
+            target=CombinedTargetResult(
                 reference=GRID_URL,
                 name="Grid",
                 schema_id="s",
@@ -203,7 +201,7 @@ class TestCombinedEstimatorResult(IsolatedAsyncioTestCase):
         )
 
     def test_result_properties(self):
-        result = CombinedEstimatorResult(self.context, self.model)
+        result = CombinedResult(self.context, self.model)
         self.assertFalse(result.skipped)
         self.assertEqual(result.attribute_name, "grade")
         self.assertEqual(result.estimated_by.name, "grade_estimator")
@@ -212,7 +210,7 @@ class TestCombinedEstimatorResult(IsolatedAsyncioTestCase):
         self.assertIn("Estimated by: grade_estimator", str(result))
 
     def test_skipped_result(self):
-        model = CombinedEstimatorResultModel.model_validate(
+        model = CombinedResultModel.model_validate(
             {
                 "message": "Combined estimation skipped: all target domains are empty.",
                 "target": {
@@ -226,7 +224,7 @@ class TestCombinedEstimatorResult(IsolatedAsyncioTestCase):
                 },
             }
         )
-        result = CombinedEstimatorResult(self.context, model)
+        result = CombinedResult(self.context, model)
         self.assertTrue(result.skipped)
         self.assertIsNone(result.attribute_name)
         self.assertIsNone(result.estimated_by)
@@ -235,7 +233,7 @@ class TestCombinedEstimatorResult(IsolatedAsyncioTestCase):
     async def test_run_submits_one_job_with_all_domains(self):
         search = SearchNeighborhood(ellipsoid=Ellipsoid(ranges=EllipsoidRanges(100, 50, 25)), max_samples=16)
         knn = KNNPassParameters(source=Source(object=POINTSET_URL, attribute="grade"), search=search)
-        params = CombinedEstimatorParameters(
+        params = CombinedParameters(
             name="Combined grade",
             target=Target.new_attribute(GRID_URL, "grade"),
             estimated_by="grade_estimator",
@@ -250,13 +248,13 @@ class TestCombinedEstimatorResult(IsolatedAsyncioTestCase):
             "evo.compute.tasks.common.runner.JobClient.submit", new_callable=AsyncMock, return_value=job
         ) as submit:
             result = await run(self.context, params, preview=True)
-        self.assertIsInstance(result, CombinedEstimatorResult)
+        self.assertIsInstance(result, CombinedResult)
         submit.assert_awaited_once_with(
             connector=self.context.get_connector.return_value,
             org_id=self.context.get_org_id.return_value,
             topic="geostatistics",
-            task="combined-estimator",
+            task="combined-estimation",
             preview=True,
             parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True),
-            result_type=CombinedEstimatorResultModel,
+            result_type=CombinedResultModel,
         )

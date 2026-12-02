@@ -16,6 +16,10 @@ independently by the service. Domains may overlap: at each location the first fi
 in estimator order, wins. The required ``estimated_by`` output records the name of the winning
 estimator. All outputs are fully overwritten, so locations that no domain estimates are left
 blank, even when updating existing attributes.
+
+On block models the service groups the outputs: when ``estimated_by`` or any other output is newly
+created, a new or ungrouped estimate is placed in a group named after it, and the new outputs go in
+its ``Diagnostics`` subgroup. Existing attributes selected for update stay in their current groups.
 """
 
 from __future__ import annotations
@@ -48,11 +52,11 @@ from .multi_pass_estimation import (
 )
 
 __all__ = [
-    "CombinedEstimatorParameters",
-    "CombinedEstimatorResult",
-    "CombinedEstimatorResultModel",
-    "CombinedEstimatorRunner",
-    "CombinedEstimatorTargetResult",
+    "CombinedParameters",
+    "CombinedResult",
+    "CombinedResultModel",
+    "CombinedRunner",
+    "CombinedTargetResult",
     "DomainEstimator",
     "MultiPassEstimator",
 ]
@@ -109,7 +113,7 @@ class DomainEstimator(BaseModel):
         return value
 
 
-class CombinedEstimatorParameters(BaseModel):
+class CombinedParameters(BaseModel):
     """Estimate independent target domains in parallel and publish them together.
 
     ``target`` sets the object and the estimate attribute. ``estimated_by`` and the optional
@@ -120,7 +124,7 @@ class CombinedEstimatorParameters(BaseModel):
 
     Example::
 
-        params = CombinedEstimatorParameters(
+        params = CombinedParameters(
             name="Ag estimation",
             target=block_model.attributes["Ag estimate"],
             estimated_by="estimated_by",
@@ -158,7 +162,7 @@ class CombinedEstimatorParameters(BaseModel):
 
     @model_validator(mode="wrap")
     @classmethod
-    def _validate_outputs(cls, data: Any, handler: ValidatorFunctionWrapHandler) -> CombinedEstimatorParameters:
+    def _validate_outputs(cls, data: Any, handler: ValidatorFunctionWrapHandler) -> CombinedParameters:
         raw_target = data.get("target") if isinstance(data, dict) else None
         raw_estimated_by = data.get("estimated_by") if isinstance(data, dict) else None
         raw_index = data.get("pass_index") if isinstance(data, dict) else None
@@ -213,7 +217,7 @@ def _uses_kriging(estimator: DomainEstimator) -> bool:
     return any(isinstance(method, KrigingPassParameters) for method in methods)
 
 
-class CombinedEstimatorTargetResult(KrigingTargetResult):
+class CombinedTargetResult(KrigingTargetResult):
     """Combined outputs; every attribute is ``None`` when all domains were empty and skipped."""
 
     attribute: TaskAttribute | None = None
@@ -221,19 +225,19 @@ class CombinedEstimatorTargetResult(KrigingTargetResult):
     pass_index: TaskAttribute | None = None
 
 
-class CombinedEstimatorResultModel(KrigingResultModel):
-    """Raw service result for the combined estimator."""
+class CombinedResultModel(KrigingResultModel):
+    """Raw service result for combined estimation."""
 
-    target: CombinedEstimatorTargetResult
+    target: CombinedTargetResult
 
 
-class CombinedEstimatorResult(KrigingResult):
+class CombinedResult(KrigingResult):
     """Kriging-style result with access to the provenance and pass-index attributes."""
 
-    TASK_DISPLAY_NAME: ClassVar[str] = "Combined Estimator"
-    _target: CombinedEstimatorTargetResult
+    TASK_DISPLAY_NAME: ClassVar[str] = "Combined Estimation"
+    _target: CombinedTargetResult
 
-    def __init__(self, context: IContext, model: CombinedEstimatorResultModel) -> None:
+    def __init__(self, context: IContext, model: CombinedResultModel) -> None:
         super().__init__(context, model)
         self._target = model.target
 
@@ -275,12 +279,12 @@ class CombinedEstimatorResult(KrigingResult):
         return "\n".join(lines)
 
 
-class CombinedEstimatorRunner(
-    TaskRunner[CombinedEstimatorParameters, CombinedEstimatorResultModel, CombinedEstimatorResult],
+class CombinedRunner(
+    TaskRunner[CombinedParameters, CombinedResultModel, CombinedResult],
     topic="geostatistics",
-    task="combined-estimator",
+    task="combined-estimation",
 ):
     """Submit all domain estimators as a single compute job via ``run()`` or directly."""
 
-    async def _get_result(self, raw_result: CombinedEstimatorResultModel) -> CombinedEstimatorResult:
-        return CombinedEstimatorResult(self._context, raw_result)
+    async def _get_result(self, raw_result: CombinedResultModel) -> CombinedResult:
+        return CombinedResult(self._context, raw_result)
