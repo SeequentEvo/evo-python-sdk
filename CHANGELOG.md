@@ -1,5 +1,310 @@
 # Changelog
 
+## evo-objects@v0.12.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Other Changes
+* Add missing API reference pages for evo-blockmodels and evo-compute by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/430
+* Add "folder_id" and "parent" fields to metadata classes by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/429
+* Bump evo-objects to v0.12 to account for #429 changes by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/435
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-sdk-common@v0.7.0...evo-objects@v0.12.0
+
+## evo-sdk-common@v0.7.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-sdk-common
+* Migrate evo-sdk-common from pure_interface to typing.Protocol by @stephanwindischmann in https://github.com/SeequentEvo/evo-python-sdk/pull/425
+
+## New Contributors
+* @stephanwindischmann made their first contribution in https://github.com/SeequentEvo/evo-python-sdk/pull/425
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-sdk-common@v0.6.0...evo-sdk-common@v0.7.0
+
+## evo-compute@v0.2.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Other Changes
+* Decouple geostatistics search neighborhoods and simplify Ellipsoid models by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/416
+* Bump evo-objects to 0.11.0 and require it in evo-compute by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/428
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-objects@v0.10.0...evo-compute@v0.2.0
+
+## evo-objects@v0.11.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Other Changes
+* Decouple geostatistics search neighborhoods and simplify Ellipsoid models by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/416
+* Bump evo-objects to 0.11.0 and require it in evo-compute by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/428
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-objects@v0.10.0...evo-objects@v0.11.0
+
+## evo-objects@v0.10.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Other Changes
+* Add deleted option for download_object_by_id method by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/424
+* Upgrade evo-objects endpoints from 1.26.0 -> 1.26.1
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-objects@v0.9.1...evo-objects@v0.10.0
+
+## evo-objects@v0.9.1
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-objects
+* Strip pandas metadata use schema types by @sergiopeixoto-seequent in https://github.com/SeequentEvo/evo-python-sdk/pull/397
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-objects@v0.9.0...evo-objects@v0.9.1
+
+## evo-blockmodels@v0.11.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Other Changes
+* Merge triangle mesh by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/412
+* Fix Jupyter notebook assets with Tornado 6.5.9 by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/420
+* Add volume filters to block model reports by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/418
+* Add ObjectAPIClient.move_geoscience_object_by_id to move or rename objects without a new version by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/421
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-compute@v0.1.1...evo-blockmodels@v0.11.0
+
+## evo-objects@v0.9.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Other Changes
+* Merge triangle mesh by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/412
+* Fix Jupyter notebook assets with Tornado 6.5.9 by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/420
+* Add volume filters to block model reports by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/418
+* Add ObjectAPIClient.move_geoscience_object_by_id to move or rename objects without a new version by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/421
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-compute@v0.1.1...evo-objects@v0.9.0
+
+## evo-compute@v0.1.1
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Other Changes
+* Align search neighborhood and kriging parameter names, add drillhole limit controls, and bump evo-compute to 0.1.1 by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/415
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-blockmodels@v0.10.0...evo-compute@v0.1.1
+
+## evo-sdk@v0.3.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-sdk
+* Update CHANGELOG.md by @change-log-updater[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/322
+* Couple of changes to support Python 3.14 by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/319
+* add typed dh intervals by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/316
+* Add evo.common.crs with EpsgCode and parse_crs by @sergiopeixoto-seequent in https://github.com/SeequentEvo/evo-python-sdk/pull/323
+* Fix common package version by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/324
+* Change CRLF to LF line endings by @daniel-kinney-seequent in https://github.com/SeequentEvo/evo-python-sdk/pull/327
+* Notebook Tweaks Aug 26 by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/330
+* Thread update_type to allow merge column updates for block models by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/328
+* Extend drilling-campaign example notebook to handle more interim data by @JamesPaterson-Seequent in https://github.com/SeequentEvo/evo-python-sdk/pull/335
+* Handle some race conditions in downloading data by @grantroch in https://github.com/SeequentEvo/evo-python-sdk/pull/333
+* Update blockmodel code samples by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/337
+* block model code sample fix by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/338
+* Update comment to match code by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/340
+* Expose groups, add test coverage. by @tim-hamblin-seequent in https://github.com/SeequentEvo/evo-python-sdk/pull/329
+* Blockmodel updates aug 2026 by @davidknight-seequent in https://github.com/SeequentEvo/evo-python-sdk/pull/339
+* fix html widget by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/342
+* Add batch download tables by @jamesz3ngsq in https://github.com/SeequentEvo/evo-python-sdk/pull/331
+* Changes to saving parquet file to support code-playground by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/344
+* Blockmodel support additional units by @jamie-spyker-sqnt in https://github.com/SeequentEvo/evo-python-sdk/pull/341
+* Propagate JobError details in raised exceptions by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/332
+* Consim example by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/346
+* Fix evo compute quickstart notebook by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/349
+* Downhole collection intervals by @sergiopeixoto-seequent in https://github.com/SeequentEvo/evo-python-sdk/pull/325
+* Evo objects 0.6.3 release by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/351
+* Loosen ObjectReference hub URL schema validation by @rohancrookbain-seequent in https://github.com/SeequentEvo/evo-python-sdk/pull/353
+* Add kriging diagnostic outputs to the task SDK client by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/348
+* Fix tail extrapolation payloads for conditioned simulation and simulation report by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/354
+* Bump version for release by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/355
+* Bump the uv group across 1 directory with 11 updates by @dependabot[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/343
+* Update CHANGELOG.md by @change-log-updater[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/326
+* Update CHANGELOG.md by @change-log-updater[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/357
+* Bump the uv group across 1 directory with 4 updates by @dependabot[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/356
+* Bump the uv group across 2 directories with 1 update by @dependabot[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/358
+* Add column groups support by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/345
+* Modify README.md files to be more relevant to the examples by @grantroch in https://github.com/SeequentEvo/evo-python-sdk/pull/361
+* Add html escaping by @grantroch in https://github.com/SeequentEvo/evo-python-sdk/pull/359
+* Bump evo-widgets version by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/364
+* Bump the uv group across 2 directories with 4 updates by @dependabot[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/365
+* Add Python script to run all tests at once by @grantroch in https://github.com/SeequentEvo/evo-python-sdk/pull/360
+* Update CHANGELOG.md by @change-log-updater[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/367
+* Remove API preview from IMS users endpoint by @keerynj04 in https://github.com/SeequentEvo/evo-python-sdk/pull/350
+* Add octant, quadrant and drillhole limits to the search neighborhood by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/362
+* Fix object.refresh by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/371
+* Fix example formatting across SDK documentation by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/368
+* Bump the uv group across 2 directories with 1 update by @dependabot[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/370
+* Update CHANGELOG.md by @change-log-updater[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/375
+* Generic inputs blockmodel definition by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/366
+* Accept sequence inputs for ellipsoid ranges and rotation by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/363
+* simulation accept .attributes['my attribute'] format by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/372
+* Retry only transient errors when polling compute job status by @aminabedi-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/369
+* Geostats example notebooks by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/376
+* Smallfix geostats examples by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/379
+* Standardize block discretization spelling by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/378
+* Bump evo-compute to 0.0.6 by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/381
+* Bump the uv group across 2 directories with 1 update by @dependabot[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/382
+* Bump the version for release by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/384
+* Bump the uv group across 2 directories with 1 update by @dependabot[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/385
+* Update CHANGELOG.md by @change-log-updater[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/383
+* Blockmodels reports new result schema by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/352
+* fix formatters of compute results by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/373
+* Assign user role by email by @keerynj04 in https://github.com/SeequentEvo/evo-python-sdk/pull/380
+* Add html escape for format_report and format_report_result by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/388
+* Add a discovery client for compute tasks by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/387
+* Exclude mkdocs content from default code ownership by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/391
+* Update CHANGELOG.md by @change-log-updater[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/393
+* Remove explicit-null serializers for tail extrapolation by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/392
+* Allow groups/metadata to be updated in data-update paths by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/396
+* Update CHANGELOG.md by @change-log-updater[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/399
+* Improve validation and pipeline error reporting by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/390
+* Update CHANGELOG.md by @change-log-updater[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/400
+* hub-url-update by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/402
+* Anywidget transition by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/401
+* Sync up pyproject with release version by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/403
+* Validate search sample limits and bump evo-compute to 0.0.7 by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/406
+* Update dependencies to address dependabot alerts by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/414
+
+## New Contributors
+* @sergiopeixoto-seequent made their first contribution in https://github.com/SeequentEvo/evo-python-sdk/pull/323
+* @AndreLobatoSeequent made their first contribution in https://github.com/SeequentEvo/evo-python-sdk/pull/328
+* @JamesPaterson-Seequent made their first contribution in https://github.com/SeequentEvo/evo-python-sdk/pull/335
+* @grantroch made their first contribution in https://github.com/SeequentEvo/evo-python-sdk/pull/333
+* @jamesz3ngsq made their first contribution in https://github.com/SeequentEvo/evo-python-sdk/pull/331
+* @jamie-spyker-sqnt made their first contribution in https://github.com/SeequentEvo/evo-python-sdk/pull/341
+* @rohancrookbain-seequent made their first contribution in https://github.com/SeequentEvo/evo-python-sdk/pull/353
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-sdk@v0.2.3...evo-sdk@v0.3.0
+
+## evo-compute@v0.1.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-compute
+* Update dependencies to address dependabot alerts by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/414
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-compute@0.0.7...evo-compute@v0.1.0
+
+## evo-objects@v0.7.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-objects
+* Update dependencies to address dependabot alerts by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/414
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-objects@v0.6.6...evo-objects@v0.7.0
+
+## evo-widgets@v0.3.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-widgets
+* hub-url-update by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/402
+* Anywidget transition by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/401
+* Update dependencies to address dependabot alerts by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/414
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-widgets@v0.2.3...evo-widgets@v0.3.0
+
+## evo-colormaps@v0.1.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-colormaps
+* Update dependencies to address dependabot alerts by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/414
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-colormaps@v0.0.3...evo-colormaps@v0.1.0
+
+## evo-files@v0.3.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-files
+* Update dependencies to address dependabot alerts by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/414
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-files@v0.2.4...evo-files@v0.3.0
+
+## evo-blockmodels@v0.10.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-blockmodels
+* Improve validation and pipeline error reporting by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/390
+* Anywidget transition by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/401
+* Update dependencies to address dependabot alerts by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/414
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-blockmodels@v0.9.0...evo-blockmodels@v0.10.0
+
+## evo-sdk-common@v0.6.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-sdk-common
+* Update dependencies to address dependabot alerts by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/414
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-sdk-common@v0.5.32...evo-sdk-common@v0.6.0
+
+## evo-compute@0.0.7
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Other Changes
+* Bump the version for release by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/384
+* Blockmodels reports new result schema by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/352
+* fix formatters of compute results by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/373
+* Assign user role by email by @keerynj04 in https://github.com/SeequentEvo/evo-python-sdk/pull/380
+* Add html escape for format_report and format_report_result by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/388
+* Add a discovery client for compute tasks by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/387
+* Exclude mkdocs content from default code ownership by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/391
+* Remove explicit-null serializers for tail extrapolation by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/392
+* Allow groups/metadata to be updated in data-update paths by @AndreLobatoSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/396
+* Improve validation and pipeline error reporting by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/390
+* hub-url-update by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/402
+* Anywidget transition by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/401
+* Sync up pyproject with release version by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/403
+* Validate search sample limits and bump evo-compute to 0.0.7 by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/406
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-compute@0.0.6...evo-compute@0.0.7
+
+## evo-sdk-common@v0.5.32
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Other Changes
+* Update CHANGELOG.md by @change-log-updater[bot] in https://github.com/SeequentEvo/evo-python-sdk/pull/400
+* hub-url-update by @shivangj-10 in https://github.com/SeequentEvo/evo-python-sdk/pull/402
+* Anywidget transition by @geostats-BSY in https://github.com/SeequentEvo/evo-python-sdk/pull/401
+* Sync up pyproject with release version by @AdamFreemanSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/403
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-sdk-common@v0.5.31...evo-sdk-common@v0.5.32
+
 ## evo-objects@v0.6.6
 <!-- Release notes generated using configuration in .github/release.yml at main -->
 
