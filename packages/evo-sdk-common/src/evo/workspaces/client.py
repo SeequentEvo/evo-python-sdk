@@ -528,7 +528,7 @@ class WorkspaceAPIClient:
         effect="destructive",
         description=(
             "Add users to the current instance or invite them by email, with role IDs for each email. "
-            "Classified conservatively as destructive because existing-member role handling is unspecified. "
+            "For existing users, the supplied roles may overwrite their current roles. "
             "Check membership and roles before retrying."
         ),
     )
