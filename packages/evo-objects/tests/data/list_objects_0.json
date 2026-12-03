@@ -3,6 +3,7 @@
         {
             "name": "m.json",
             "path": "/A/",
+            "folder_id": "00000000-0000-0000-0000-000000000009",
             "object_id": "00000000-0000-0000-0000-000000000002",
             "schema": "/objects/test/1.2.3/test.schema.json",
             "version_id": "2",

@@ -139,6 +139,7 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
                 schema_id=ObjectSchema("objects", "test", SchemaVersion(1, 2, 3)),
                 version_id="2",
                 stage=Stage(name="Approved", id=UUID("00000000-0000-0000-0000-000000000999")),
+                folder_id=UUID(int=9),
             ),
             ObjectMetadata(
                 environment=self.environment,
@@ -247,8 +248,10 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
                     name="x y",
                     email="test@example.com",
                 ),
+                parent="/A",
                 schema_id=ObjectSchema("objects", "test", SchemaVersion(1, 2, 3)),
                 stage=Stage(name="Approved", id=UUID("00000000-0000-0000-0000-000000000747")),
+                folder_id=UUID(int=9),
             ),
             OrgObjectMetadata(
                 environment=self.environment,
@@ -268,6 +271,7 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
                     name=None,
                     email=None,
                 ),
+                parent="/A",
                 schema_id=ObjectSchema("objects", "test", SchemaVersion(1, 2, 3)),
                 stage=None,
             ),
@@ -296,6 +300,7 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
                 workspace_name="Test Workspace 2",
                 id=UUID("00000000-0000-0000-0000-000000000002"),
                 name="o.json",
+                parent="/B",
                 created_at=dateutil_parse("2020-01-01 01:30:00+00:00").replace(tzinfo=datetime.timezone.utc),
                 created_by=ServiceUser(
                     id=UUID("00000000-0000-0000-0000-000000000010"),
@@ -368,6 +373,7 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
                 schema_id=ObjectSchema("objects", "test", SchemaVersion(1, 2, 3)),
                 version_id="2",
                 stage=Stage(name="Approved", id=UUID("00000000-0000-0000-0000-000000000999")),
+                folder_id=UUID(int=9),
             ),
             ObjectMetadata(
                 environment=self.environment,
@@ -1063,6 +1069,7 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         self.assertEqual(object_id, moved_object_metadata.id)
         self.assertEqual("n.json", moved_object_metadata.name)
         self.assertEqual("B", moved_object_metadata.parent)
+        self.assertEqual(folder_id, moved_object_metadata.folder_id)
         self.assertEqual("2023-08-03T05:47:18.3402289Z", moved_object_metadata.version_id)
         self.assertEqual(dateutil_parse("2023-08-05T05:47:18Z"), moved_object_metadata.modified_at)
 
@@ -1305,6 +1312,7 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         self.assertEqual("m.json", actual_metadata.name)
         self.assertEqual(expected_uuid, actual_metadata.id)
         self.assertEqual(expected_version, actual_metadata.version_id)
+        self.assertEqual(UUID(int=9), actual_metadata.folder_id)
 
         # Check geoscience object.
         self.assertEqual(expected_object_dict, actual_object.as_dict())

@@ -190,6 +190,9 @@ class ObjectMetadata(ResourceMetadata):
     For an object inside a deleted folder, this is the user who deleted the folder.
     """
 
+    folder_id: UUID | None = None
+    """The ID of the folder that contains the object, or None if the service did not return it."""
+
     @property
     def is_deleted(self) -> bool:
         """Whether the object is deleted, either individually or through deletion of its parent folder."""
@@ -220,6 +223,9 @@ class OrgObjectMetadata(ResourceMetadata):
     workspace_name: str | None
     """The name of the workspace that contains the object."""
 
+    parent: str
+    """The parent path of the object."""
+
     schema_id: ObjectSchema
     """The geoscience object schema."""
 
@@ -231,6 +237,14 @@ class OrgObjectMetadata(ResourceMetadata):
 
     stage: Stage | None
     """The stage of the object, if available."""
+
+    folder_id: UUID | None = None
+    """The ID of the folder that contains the object, or None if the service did not return it."""
+
+    @property
+    def path(self) -> str:
+        """The full path of the object, formed by joining the parent and name, separated by a slash ('/')."""
+        return f"{self.parent}/{self.name}"
 
     @property
     def url(self) -> str:
