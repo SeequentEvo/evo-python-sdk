@@ -20,6 +20,7 @@ import pandas as pd
 import pyarrow
 import pytest
 
+from evo.blockmodels import BlockModelAPIClient
 from evo.blockmodels.client import _version_from_model
 from evo.blockmodels.endpoints import models
 from evo.blockmodels.endpoints.models import JobResponse, JobStatus, RotationAxis
@@ -415,7 +416,6 @@ class TestRegularBlockModelGet(TestWithConnector, TestWithStorage):
 
     async def test_get_block_model(self) -> None:
         """Test retrieving an existing block model."""
-        from evo.blockmodels import BlockModelAPIClient
         from evo.blockmodels.data import BlockModel as BlockModelData
         from evo.blockmodels.data import RegularGridDefinition
 
@@ -493,7 +493,6 @@ class TestRegularBlockModelGet(TestWithConnector, TestWithStorage):
 
     async def test_get_block_model_with_version(self) -> None:
         """Test retrieving a specific version of a block model."""
-        from evo.blockmodels import BlockModelAPIClient
         from evo.blockmodels.data import BlockModel as BlockModelData
         from evo.blockmodels.data import RegularGridDefinition
 
@@ -577,7 +576,6 @@ class TestRegularBlockModelUpdateAttributes(TestWithConnector, TestWithStorage):
         )
 
         # Create a mock RegularBlockModel instance
-        from evo.blockmodels import BlockModelAPIClient
         from evo.blockmodels.data import BlockModel as BlockModelData
         from evo.blockmodels.data import RegularGridDefinition, Version
 
@@ -780,8 +778,6 @@ class TestBaseTypedBlockModelToDataframe(TestWithConnector, TestWithStorage):
 
     async def test_to_dataframe_default(self) -> None:
         """Test to_dataframe with default parameters (latest version, all columns)."""
-        from evo.blockmodels import BlockModelAPIClient
-
         test_df = pd.DataFrame({"x": [0.5, 1.5], "y": [0.5, 1.5], "z": [0.5, 1.5], "Au": [1.5, 2.3]})
         test_table = pyarrow.Table.from_pandas(test_df)
 
@@ -802,8 +798,6 @@ class TestBaseTypedBlockModelToDataframe(TestWithConnector, TestWithStorage):
 
     async def test_to_dataframe_specific_version(self) -> None:
         """Test to_dataframe with a specific version UUID."""
-        from evo.blockmodels import BlockModelAPIClient
-
         specific_version = uuid.uuid4()
         test_df = pd.DataFrame({"x": [0.5], "y": [0.5], "z": [0.5], "Au": [1.5]})
         test_table = pyarrow.Table.from_pandas(test_df)
@@ -820,8 +814,6 @@ class TestBaseTypedBlockModelToDataframe(TestWithConnector, TestWithStorage):
 
     async def test_to_dataframe_selected_columns(self) -> None:
         """Test to_dataframe with specific columns."""
-        from evo.blockmodels import BlockModelAPIClient
-
         test_df = pd.DataFrame({"x": [0.5], "y": [0.5], "z": [0.5], "Au": [1.5]})
         test_table = pyarrow.Table.from_pandas(test_df)
 
@@ -830,10 +822,48 @@ class TestBaseTypedBlockModelToDataframe(TestWithConnector, TestWithStorage):
 
         with mock.patch.object(BlockModelAPIClient, "query_block_model_as_table") as mock_query:
             mock_query.return_value = test_table
-            await block_model.to_dataframe(columns=["Au"])
+            await block_model.to_dataframe("x", "Au")
 
         call_kwargs = mock_query.call_args
-        self.assertEqual(call_kwargs.kwargs["columns"], ["Au"])
+        self.assertEqual(call_kwargs.kwargs["columns"], ["x", "Au"])
+
+    async def test_to_dataframe_columns_keyword_is_deprecated(self) -> None:
+        """The legacy columns= keyword still works but warns."""
+        test_table = pyarrow.Table.from_pandas(pd.DataFrame({"Au": [1.5]}))
+
+        client = BlockModelAPIClient.from_context(self.context)
+        block_model = _make_block_model_instance(self.context, client)
+
+        with mock.patch.object(BlockModelAPIClient, "query_block_model_as_table") as mock_query:
+            mock_query.return_value = test_table
+            with self.assertWarns(DeprecationWarning) as caught:
+                await block_model.to_dataframe(columns=["Au"])
+
+        self.assertEqual(caught.filename, __file__)
+        self.assertEqual(mock_query.call_args.kwargs["columns"], ["Au"])
+
+    async def test_to_dataframe_empty_columns_keyword_requests_all(self) -> None:
+        test_table = pyarrow.Table.from_pandas(pd.DataFrame({"Au": [1.5]}))
+
+        client = BlockModelAPIClient.from_context(self.context)
+        block_model = _make_block_model_instance(self.context, client)
+
+        with mock.patch.object(BlockModelAPIClient, "query_block_model_as_table") as mock_query:
+            mock_query.return_value = test_table
+            with self.assertWarns(DeprecationWarning):
+                await block_model.to_dataframe(columns=[])
+
+        self.assertEqual(mock_query.call_args.kwargs["columns"], ["*"])
+
+    async def test_to_dataframe_rejects_positional_and_keyword_columns(self) -> None:
+        client = BlockModelAPIClient.from_context(self.context)
+        block_model = _make_block_model_instance(self.context, client)
+
+        with mock.patch.object(BlockModelAPIClient, "query_block_model_as_table") as mock_query:
+            with self.assertRaises(TypeError):
+                await block_model.to_dataframe("x", columns=["Au"])
+
+        mock_query.assert_not_called()
 
 
 class TestBaseTypedBlockModelAddAttribute(TestWithConnector, TestWithStorage):
@@ -865,8 +895,6 @@ class TestBaseTypedBlockModelAddAttribute(TestWithConnector, TestWithStorage):
             )
         )
 
-        from evo.blockmodels import BlockModelAPIClient
-
         client = BlockModelAPIClient.from_context(self.context)
         block_model = _make_block_model_instance(self.context, client)
 
@@ -897,8 +925,6 @@ class TestBaseTypedBlockModelAddAttribute(TestWithConnector, TestWithStorage):
                 ),
             )
         )
-
-        from evo.blockmodels import BlockModelAPIClient
 
         client = BlockModelAPIClient.from_context(self.context)
         block_model = _make_block_model_instance(self.context, client)
@@ -939,8 +965,6 @@ class TestBaseTypedBlockModelSetAttributeUnits(TestWithConnector, TestWithStorag
 
     async def test_set_attribute_units(self) -> None:
         """Test setting units for attributes on a block model."""
-        from evo.blockmodels import BlockModelAPIClient
-
         client = BlockModelAPIClient.from_context(self.context)
         block_model = _make_block_model_instance(self.context, client)
 
@@ -978,8 +1002,6 @@ class TestBaseTypedBlockModelVersionsAndMetadata(TestWithConnector, TestWithStor
 
     async def test_get_versions(self) -> None:
         """Test retrieving all versions of a block model."""
-        from evo.blockmodels import BlockModelAPIClient
-
         client = BlockModelAPIClient.from_context(self.context)
         block_model = _make_block_model_instance(self.context, client)
 
@@ -997,8 +1019,6 @@ class TestBaseTypedBlockModelVersionsAndMetadata(TestWithConnector, TestWithStor
 
     async def test_get_block_model_metadata(self) -> None:
         """Test retrieving full block model metadata."""
-        from evo.blockmodels import BlockModelAPIClient
-
         client = BlockModelAPIClient.from_context(self.context)
         block_model = _make_block_model_instance(self.context, client)
 
@@ -1032,8 +1052,6 @@ class TestBaseTypedBlockModelColumnIdMap(TestWithConnector, TestWithStorage):
 
     def test_get_column_id_map(self) -> None:
         """Test that _get_column_id_map correctly maps column names to UUIDs."""
-        from evo.blockmodels import BlockModelAPIClient
-
         client = BlockModelAPIClient.from_context(self.context)
         block_model = _make_block_model_instance(self.context, client)
 
@@ -1045,7 +1063,6 @@ class TestBaseTypedBlockModelColumnIdMap(TestWithConnector, TestWithStorage):
 
     def test_get_column_id_map_with_invalid_uuid(self) -> None:
         """Test that _get_column_id_map skips columns with invalid UUIDs."""
-        from evo.blockmodels import BlockModelAPIClient
         from evo.blockmodels.data import BlockModel as BlockModelData
         from evo.blockmodels.data import RegularGridDefinition, Version
 
@@ -1125,8 +1142,6 @@ class TestBaseTypedBlockModelRefresh(TestWithConnector, TestWithStorage):
 
     async def test_refresh(self) -> None:
         """Test refreshing a block model updates metadata, data, and version."""
-        from evo.blockmodels import BlockModelAPIClient
-
         client = BlockModelAPIClient.from_context(self.context)
         block_model = _make_block_model_instance(self.context, client)
 
@@ -1175,8 +1190,6 @@ class TestBaseTypedBlockModelGetContext(TestWithConnector, TestWithStorage):
 
     def test_get_context_returns_provided_context(self) -> None:
         """Test _get_context returns the context provided at construction."""
-        from evo.blockmodels import BlockModelAPIClient
-
         client = BlockModelAPIClient.from_context(self.context)
         block_model = _make_block_model_instance(self.context, client)
 
@@ -1185,7 +1198,6 @@ class TestBaseTypedBlockModelGetContext(TestWithConnector, TestWithStorage):
 
     def test_get_context_builds_from_client_when_none(self) -> None:
         """Test _get_context builds a StaticContext from client when no context provided."""
-        from evo.blockmodels import BlockModelAPIClient
         from evo.blockmodels.data import BlockModel as BlockModelData
         from evo.blockmodels.data import RegularGridDefinition, Version
 

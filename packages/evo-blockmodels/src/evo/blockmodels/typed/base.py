@@ -27,7 +27,7 @@ from evo.common.utils import NoFeedback
 from ..client import BlockModelAPIClient
 from ..data import BlockModel, ListingVersion, Version
 from ..endpoints.models import ColumnHeaderType
-from ._utils import dataframe_to_pyarrow, get_attribute_columns
+from ._utils import dataframe_to_pyarrow, get_attribute_columns, resolve_dataframe_columns
 from .report import Report, ReportSpecificationData
 from .types import Point3
 
@@ -112,6 +112,7 @@ class BaseTypedBlockModel(ABC):
 
     async def to_dataframe(
         self,
+        *keys: str,
         columns: list[str] | None = None,
         version_uuid: UUID | None | Literal["latest"] = "latest",
         fb: IFeedback = NoFeedback,
@@ -121,7 +122,8 @@ class BaseTypedBlockModel(ABC):
         Retrieves data from the Block Model Service and returns it as a pandas DataFrame
         with user-friendly column names.
 
-        :param columns: List of column names to retrieve. Defaults to all columns ["*"].
+        :param keys: Names of the columns to retrieve. Defaults to all columns.
+        :param columns: Deprecated. Pass column names positionally instead.
         :param version_uuid: Specific version to query. Use "latest" (default) for the latest version,
             or None to use the version referenced by this object.
         :param fb: Optional feedback interface for progress reporting.
@@ -132,6 +134,7 @@ class BaseTypedBlockModel(ABC):
             >>> df = await block_model.to_dataframe()
             >>> df.head()
         """
+        column_list = resolve_dataframe_columns(keys, columns)
         fb.progress(0.0, "Querying block model data...")
 
         # Determine which version to query
@@ -143,12 +146,12 @@ class BaseTypedBlockModel(ABC):
         else:
             query_version = version_uuid
 
-        if columns is None:
-            columns = ["*"]
+        if not column_list:
+            column_list = ["*"]
 
         table = await self._client.query_block_model_as_table(
             bm_id=self._metadata.id,
-            columns=columns,
+            columns=column_list,
             version_uuid=query_version,
             column_headers=ColumnHeaderType.name,
         )

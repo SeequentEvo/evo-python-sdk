@@ -35,7 +35,6 @@ Example::
 from __future__ import annotations
 
 from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
-from uuid import UUID
 
 import pandas as pd
 from evo.common import IContext, IFeedback
@@ -493,8 +492,7 @@ class KrigingParameters(BaseModel):
 # =============================================================================
 
 # TODO: tidy up `to_dataframe` implementations for better consistency. in _theory_ and spatial object does implement
-# `to_dataframe()` (and should!!), but `BaseSPatialObject` does not declare this, and the `BlockModel` object has a different
-# signature.
+# `to_dataframe()` (and should!!), but `BaseSPatialObject` does not declare this.
 
 
 @runtime_checkable
@@ -502,18 +500,6 @@ class _ObjToDataframeProtocol(Protocol):
     """Protocol for objects that can convert themselves to a DataFrame."""
 
     async def to_dataframe(self, *keys: str, fb: IFeedback = ...) -> pd.DataFrame: ...
-
-
-@runtime_checkable
-class _BlockModelToDataFrameProtocol(Protocol):
-    """Protocol for block models that can convert themselves to a DataFrame."""
-
-    async def to_dataframe(
-        self,
-        columns: list[str] | None = None,
-        version_uuid: UUID | Literal["latest"] | None = None,
-        fb: IFeedback = ...,
-    ) -> pd.DataFrame: ...
 
 
 class KrigingDiagnosticsResult(BaseModel):
@@ -665,8 +651,6 @@ class KrigingResult:
 
         if isinstance(target_obj, _ObjToDataframeProtocol):
             return await target_obj.to_dataframe(*columns)
-        elif isinstance(target_obj, _BlockModelToDataFrameProtocol):
-            return target_obj.to_dataframe(columns=list(columns) if columns else None)
         else:
             raise TypeError(
                 f"Don't know how to get DataFrame from {type(target_obj).__name__}. "
