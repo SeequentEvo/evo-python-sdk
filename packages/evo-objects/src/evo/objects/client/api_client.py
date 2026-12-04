@@ -12,11 +12,15 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
+from typing import Annotated
 from uuid import UUID
+
+from pydantic import Field
 
 from evo import logging
 from evo.common import APIConnector, BaseAPIClient, HealthCheckType, ICache, IContext, Page, ServiceHealth
 from evo.common.data import EmptyResponse, Environment, OrderByOperatorEnum
+from evo.common.mcp import mcp_tool
 from evo.common.utils import get_service_health, parse_order_by
 
 from ..data import ObjectMetadata, ObjectOrderByEnum, ObjectReference, ObjectVersion, OrgObjectMetadata, Stage
@@ -118,6 +122,7 @@ class ObjectAPIClient(BaseAPIClient):
         )
         return parse.page_of_metadata(response, self._environment)
 
+    @mcp_tool(effect="read")
     async def list_all_objects(
         self,
         limit_per_request: int = 5000,
@@ -194,6 +199,7 @@ class ObjectAPIClient(BaseAPIClient):
         )
         return parse.page_of_metadata(response, self._environment)
 
+    @mcp_tool(effect="read")
     async def list_versions_by_path(
         self, path: str, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> list[ObjectVersion]:
@@ -214,6 +220,7 @@ class ObjectAPIClient(BaseAPIClient):
         )
         return parse.versions(response)
 
+    @mcp_tool(effect="read")
     async def list_versions_by_id(
         self, object_id: UUID, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> list[ObjectVersion]:
@@ -296,6 +303,14 @@ class ObjectAPIClient(BaseAPIClient):
             """
             return ObjectDataClient(environment=self._environment, connector=self._connector, cache=cache)
 
+    @mcp_tool(
+        effect="additive",
+        description=(
+            "Create a geoscience object at a path in the current workspace from a full object definition. "
+            "The definition must not contain a UUID. Use an unused path to create a distinct object. "
+            "Check the path and any current version before retrying."
+        ),
+    )
     async def create_geoscience_object(
         self, path: str, object_dict: dict, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> ObjectMetadata:
@@ -328,6 +343,7 @@ class ObjectAPIClient(BaseAPIClient):
         object_dict["uuid"] = result.object_id
         return parse.object_metadata(result, self._environment)
 
+    @mcp_tool(effect="destructive")
     async def move_geoscience_object(
         self, path: str, object_dict: dict, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> ObjectMetadata:
@@ -359,6 +375,7 @@ class ObjectAPIClient(BaseAPIClient):
         )
         return parse.object_metadata(result, self._environment)
 
+    @mcp_tool(effect="destructive")
     async def move_geoscience_object_by_id(
         self,
         object_id: UUID,
@@ -409,6 +426,13 @@ class ObjectAPIClient(BaseAPIClient):
             )
         return parse.object_metadata(result, self._environment)
 
+    @mcp_tool(
+        effect="destructive",
+        description=(
+            "Replace an existing geoscience object in the current workspace with a full definition containing its UUID. "
+            "This replaces the whole object, not a partial patch. Omitted information is not preserved."
+        ),
+    )
     async def update_geoscience_object(
         self, object_dict: dict, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> ObjectMetadata:
@@ -488,24 +512,26 @@ class ObjectAPIClient(BaseAPIClient):
             deleted=deleted,
         )
 
+    @mcp_tool(effect="read")
     async def get_latest_object_versions(
         self,
         object_ids: list[UUID],
-        batch_size: int = 500,
+        batch_size: Annotated[int, Field(strict=True, ge=1, le=500)] = 500,
         request_timeout: int | float | tuple[int | float, int | float] | None = None,
-    ) -> dict[UUID, str]:
+    ) -> dict[UUID, str | None]:
         """Get the latest version of each object by uuid.
 
         :param object_ids: A list of object uuids.
-        :param batch_size: The maximum number of objects to check in one API call (max 500).
+        :param batch_size: The maximum number of objects to check in one API call, an integer from 1 to 500.
         :param request_timeout: Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
 
-        :return: A mapping of uuids to the latest version id.
+        :return: A mapping of uuids to the latest version id, or None for an object that does not exist or is
+            deleted, including an object in a deleted parent folder. These entries are null in JSON.
         """
         offset = 0
         n_objects = len(object_ids)
-        latest_ids: dict[UUID, str] = {}
+        latest_ids: dict[UUID, str | None] = {}
         while batch_object_ids := object_ids[offset : min(offset + batch_size, n_objects)]:
             offset += batch_size
             response = await self._objects_api.list_object_version_ids(
@@ -517,6 +543,7 @@ class ObjectAPIClient(BaseAPIClient):
             latest_ids.update({UUID(latest.object_id): latest.version_id for latest in response})
         return latest_ids
 
+    @mcp_tool(effect="destructive")
     async def delete_object_by_path(
         self, path: str, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> None:
@@ -536,6 +563,7 @@ class ObjectAPIClient(BaseAPIClient):
             request_timeout=request_timeout,
         )
 
+    @mcp_tool(effect="destructive")
     async def delete_object_by_id(
         self, object_id: UUID, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> None:
@@ -555,6 +583,7 @@ class ObjectAPIClient(BaseAPIClient):
             request_timeout=request_timeout,
         )
 
+    @mcp_tool(effect="destructive")
     async def restore_geoscience_object(
         self, object_id: UUID, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> None | ObjectMetadata:
@@ -579,6 +608,7 @@ class ObjectAPIClient(BaseAPIClient):
             return None
         return parse.object_metadata(result, self._environment)
 
+    @mcp_tool(effect="read")
     async def list_stages(self) -> list[Stage]:
         """List all available stages in the organisation.
 
@@ -586,6 +616,7 @@ class ObjectAPIClient(BaseAPIClient):
         response = await self._stages_api.list_stages(org_id=str(self._environment.org_id))
         return [parse.stage(model) for model in response.stages]
 
+    @mcp_tool(effect="destructive")
     async def set_stage(self, object_id: UUID, version_id: int, stage_id: UUID) -> None:
         """Set the stage of a specific version of a geoscience object.
 
