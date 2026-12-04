@@ -25,17 +25,6 @@ from data import load_test_data
 from evo.compute import ComputeClient
 
 
-def _task(topic: str, name: str, properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
-    """A catalogue entry for a task the shared fixture does not describe."""
-    return {
-        "key": f"{topic}/{name}",
-        "topic": topic,
-        "name": name,
-        "version": "0.1.0",
-        "parameters": {"type": "object", "properties": properties, "required": required or []},
-    }
-
-
 class FakeContext:
     """Minimal duck-typed IContext exposing just what ComputeClient uses."""
 
@@ -68,14 +57,13 @@ class TestComputeClient(TestWithConnector):
             yield
 
     @contextmanager
-    def mock_job_client(self, results: dict | None = None) -> Iterator[mock.AsyncMock]:
-        """Patch JobClient.submit so tests exercise the engine, not the job lifecycle."""
+    def mock_job_client(self, results: dict | None = None) -> Iterator[mock.MagicMock]:
+        """Patch JobClient so tests exercise the engine, not the job lifecycle."""
         job = mock.Mock()
         job.wait_for_results = mock.AsyncMock(return_value={"ok": True} if results is None else results)
-        submit = mock.AsyncMock(return_value=job)
-        with mock.patch("evo.compute.engine.JobClient") as mock_job_client:
-            mock_job_client.submit = submit
-            yield submit
+        with mock.patch("evo.compute.engine.JobClient") as job_client:
+            job_client.submit = mock.AsyncMock(return_value=job)
+            yield job_client
 
     # -- namespace / discovery timing -------------------------------------- #
 
@@ -86,11 +74,11 @@ class TestComputeClient(TestWithConnector):
 
     async def test_run_discovers_then_submits(self) -> None:
         """run() fetches the catalogue, then submits the resolved task."""
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             result = await self.client.geostatistics.declustering.run(source="obj-1")
 
-        submit.assert_awaited_once()
-        kwargs = submit.await_args.kwargs
+        job_client.submit.assert_awaited_once()
+        kwargs = job_client.submit.await_args.kwargs
         self.assertEqual("geostatistics", kwargs["topic"])
         self.assertEqual("declustering", kwargs["task"])
         self.assertEqual({"source": "obj-1"}, kwargs["parameters"])
@@ -99,75 +87,71 @@ class TestComputeClient(TestWithConnector):
 
     async def test_hyphenated_task_names_are_reachable_with_underscores(self) -> None:
         """``normal_score`` resolves to the platform's ``normal-score``."""
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             await self.client.geostatistics.normal_score.run(distribution="dist-1")
-        self.assertEqual("normal-score", submit.await_args.kwargs["task"])
+        self.assertEqual("normal-score", job_client.submit.await_args.kwargs["task"])
 
     async def test_hyphenated_topics_and_parameters_are_reachable_with_underscores(self) -> None:
         """Parameters are submitted under the names the schema uses."""
-        self.catalogue["results"].append(
-            _task(
-                "mesh-tools",
-                "simplify",
-                {"mesh": {"type": "string"}, "target-face-count": {"type": "integer"}},
-                required=["mesh", "target-face-count"],
-            )
-        )
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        self.catalogue = load_test_data("discovery-tasks-python-naming.json")
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             await self.client.mesh_tools.simplify.run(mesh="mesh-1", target_face_count=1000)
 
-        self.assertEqual("mesh-tools", submit.await_args.kwargs["topic"])
-        self.assertEqual("simplify", submit.await_args.kwargs["task"])
-        self.assertEqual({"mesh": "mesh-1", "target-face-count": 1000}, submit.await_args.kwargs["parameters"])
+        self.assertEqual("mesh-tools", job_client.submit.await_args.kwargs["topic"])
+        self.assertEqual("simplify", job_client.submit.await_args.kwargs["task"])
+        self.assertEqual(
+            {"mesh": "mesh-1", "target-face-count": 1000}, job_client.submit.await_args.kwargs["parameters"]
+        )
         self.assertIn("mesh_tools", dir(self.client))
         self.assertIn("target_face_count", inspect.signature(self.client.mesh_tools.simplify.run).parameters)
 
-    async def test_parameters_that_cannot_all_be_keywords_are_taken_as_given(self) -> None:
-        """A reserved word, or two names that normalise alike, leave ``run`` taking ``**parameters``."""
-        self.catalogue["results"] += [
-            _task("mesh-tools", "export", {"from": {"type": "string"}}, required=["from"]),
-            _task("mesh-tools", "merge", {"user-info": {"type": "string"}, "user_info": {"type": "string"}}),
-        ]
-        with self.catalogue_response(), self.mock_job_client() as submit:
+    async def test_python_reserved_word_parameters_can_be_specified_as_parameters(self) -> None:
+        """A parameter named after a reserved word leaves ``run`` taking ``**parameters``."""
+        self.catalogue = load_test_data("discovery-tasks-python-naming.json")
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             await self.client.mesh_tools.export.run(**{"from": "mesh-1"})
-            self.assertEqual({"from": "mesh-1"}, submit.await_args.kwargs["parameters"])
-
-            await self.client.arun("mesh-tools", "merge", {"user-info": "a", "user_info": "b", "preview": True})
-            self.assertEqual({"user-info": "a", "user_info": "b"}, submit.await_args.kwargs["parameters"])
-            self.assertTrue(submit.await_args.kwargs["preview"])
+        self.assertEqual({"from": "mesh-1"}, job_client.submit.await_args.kwargs["parameters"])
 
         parameters = inspect.signature(self.client.mesh_tools.export.run).parameters
         self.assertEqual(["preview", "parameters"], list(parameters))
         self.assertEqual(inspect.Parameter.VAR_KEYWORD, parameters["parameters"].kind)
 
-    async def test_fallback_parameters_still_reject_missing_and_unexpected_names(self) -> None:
-        """Fallback ``**parameters`` calls still check required and unknown schema keys."""
-        self.catalogue["results"] += [
-            _task("mesh-tools", "export", {"from": {"type": "string"}}, required=["from"]),
-            _task(
-                "mesh-tools",
-                "merge",
-                {"user-info": {"type": "string"}, "user_info": {"type": "string"}},
-                required=["user-info"],
-            ),
-        ]
-        with self.catalogue_response(), self.mock_job_client() as submit:
+    async def test_parameters_whose_python_names_overlap_can_be_specified_as_parameters(self) -> None:
+        """Two names that normalise alike are sent under the schema's names, with ``preview`` kept apart."""
+        self.catalogue = load_test_data("discovery-tasks-python-naming.json")
+        with self.catalogue_response(), self.mock_job_client() as job_client:
+            await self.client.arun("mesh-tools", "merge", {"user-info": "a", "user_info": "b", "preview": True})
+        self.assertEqual({"user-info": "a", "user_info": "b"}, job_client.submit.await_args.kwargs["parameters"])
+        self.assertTrue(job_client.submit.await_args.kwargs["preview"])
+
+    async def test_missing_parameters_are_rejected_when_names_cannot_be_keywords(self) -> None:
+        self.catalogue = load_test_data("discovery-tasks-python-naming.json")
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             with self.assertRaisesRegex(TypeError, r"mesh_tools\.export\.run\(\):.*'from'"):
                 await self.client.mesh_tools.export.run()
+        job_client.submit.assert_not_awaited()
+
+    async def test_missing_parameters_are_rejected_when_python_names_overlap(self) -> None:
+        self.catalogue = load_test_data("discovery-tasks-python-naming.json")
+        with self.catalogue_response(), self.mock_job_client() as job_client:
+            with self.assertRaisesRegex(TypeError, r"mesh_tools\.merge\.run\(\):.*'user-info'"):
+                await self.client.arun("mesh-tools", "merge", {"user_info": "b"})
+        job_client.submit.assert_not_awaited()
+
+    async def test_unexpected_parameters_are_rejected_when_names_cannot_be_keywords(self) -> None:
+        self.catalogue = load_test_data("discovery-tasks-python-naming.json")
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             with self.assertRaisesRegex(TypeError, r"mesh_tools\.export\.run\(\):.*'bogus'"):
                 await self.client.mesh_tools.export.run(**{"from": "mesh-1", "bogus": 1})
-            with self.assertRaisesRegex(TypeError, r"mesh-tools\.merge\.run\(\):.*'user-info'"):
-                await self.client.arun("mesh-tools", "merge", {"user_info": "b"})
-            with self.assertRaisesRegex(TypeError, r"mesh-tools\.merge\.run\(\):.*'bogus'"):
+            with self.assertRaisesRegex(TypeError, r"mesh_tools\.merge\.run\(\):.*'bogus'"):
                 await self.client.arun("mesh-tools", "merge", {"user-info": "a", "bogus": 1})
-
-        submit.assert_not_awaited()
+        job_client.submit.assert_not_awaited()
 
     async def test_arun_takes_the_names_the_platform_publishes(self) -> None:
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             await self.client.arun("geostatistics", "normal-score", {"distribution": "dist-1"})
-        self.assertEqual("normal-score", submit.await_args.kwargs["task"])
-        self.assertEqual({"distribution": "dist-1"}, submit.await_args.kwargs["parameters"])
+        self.assertEqual("normal-score", job_client.submit.await_args.kwargs["task"])
+        self.assertEqual({"distribution": "dist-1"}, job_client.submit.await_args.kwargs["parameters"])
 
     async def test_catalogue_is_cached_across_runs(self) -> None:
         """The catalogue is fetched once and reused for later runs (any task/topic)."""
@@ -178,13 +162,13 @@ class TestComputeClient(TestWithConnector):
 
     async def test_catalogue_is_shared_across_topics(self) -> None:
         """One catalogue fetch serves every topic, not just the first one touched."""
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             await self.client.geostatistics.declustering.run(source="obj-1")
             await self.client.converter.obj_import.run(file="mesh.obj")
 
         self.assertEqual(1, self.transport.request.call_count)
-        self.assertEqual("converter", submit.await_args.kwargs["topic"])
-        self.assertEqual("obj-import", submit.await_args.kwargs["task"])
+        self.assertEqual("converter", job_client.submit.await_args.kwargs["topic"])
+        self.assertEqual("obj-import", job_client.submit.await_args.kwargs["task"])
 
     async def test_a_run_reads_the_catalogue_once(self) -> None:
         with (
@@ -201,40 +185,40 @@ class TestComputeClient(TestWithConnector):
 
     async def test_schema_defaults_are_not_forwarded(self) -> None:
         """Unset optionals are omitted so the platform applies its own defaults."""
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             await self.client.geostatistics.declustering.run(source="obj-1")
 
-        parameters = submit.await_args.kwargs["parameters"]
+        parameters = job_client.submit.await_args.kwargs["parameters"]
         self.assertNotIn("method", parameters)  # schema default "cell" must not be sent
         self.assertNotIn("power", parameters)
 
     async def test_explicit_falsy_values_are_forwarded(self) -> None:
         """A supplied ``0``/``False`` is a real value, not an omission."""
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             await self.client.geostatistics.declustering.run(source="obj-1", power=0.0)
 
-        self.assertEqual({"source": "obj-1", "power": 0.0}, submit.await_args.kwargs["parameters"])
+        self.assertEqual({"source": "obj-1", "power": 0.0}, job_client.submit.await_args.kwargs["parameters"])
 
     async def test_explicit_none_is_forwarded(self) -> None:
         """An explicit ``None`` reaches the wire for a nullable parameter."""
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             await self.client.geostatistics.declustering.run(source="obj-1", power=None)
 
-        self.assertEqual({"source": "obj-1", "power": None}, submit.await_args.kwargs["parameters"])
+        self.assertEqual({"source": "obj-1", "power": None}, job_client.submit.await_args.kwargs["parameters"])
 
     # -- preview flag ------------------------------------------------------ #
 
     async def test_preview_is_off_by_default_even_for_feature_flagged_tasks(self) -> None:
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             await self.client.geostatistics.kriging.run(source="s", target="t", variogram="v")
-        self.assertFalse(submit.await_args.kwargs["preview"])
+        self.assertFalse(job_client.submit.await_args.kwargs["preview"])
 
     async def test_preview_can_be_enabled(self) -> None:
         """The preview flag is passed to the job, not sent as a task parameter."""
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             await self.client.geostatistics.kriging.run(source="s", target="t", variogram="v", preview=True)
-        self.assertTrue(submit.await_args.kwargs["preview"])
-        self.assertNotIn("preview", submit.await_args.kwargs["parameters"])
+        self.assertTrue(job_client.submit.await_args.kwargs["preview"])
+        self.assertNotIn("preview", job_client.submit.await_args.kwargs["parameters"])
 
     # -- errors ------------------------------------------------------------ #
 
@@ -247,21 +231,21 @@ class TestComputeClient(TestWithConnector):
 
     async def test_missing_required_parameter_raises_type_error(self) -> None:
         """A missing required parameter is rejected before submission."""
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             with self.assertRaises(TypeError) as ctx:
                 await self.client.geostatistics.declustering.run()
         self.assertIn("source", str(ctx.exception))
-        submit.assert_not_awaited()
+        job_client.submit.assert_not_awaited()
 
     async def test_unexpected_parameter_raises_type_error(self) -> None:
         """An unknown keyword argument is rejected, and the error names the task."""
-        with self.catalogue_response(), self.mock_job_client() as submit:
+        with self.catalogue_response(), self.mock_job_client() as job_client:
             with self.assertRaises(TypeError) as ctx:
                 await self.client.geostatistics.declustering.run(source="obj-1", bogus=1)
 
         self.assertIn("geostatistics.declustering.run():", str(ctx.exception))
         self.assertIn("bogus", str(ctx.exception))
-        submit.assert_not_awaited()
+        job_client.submit.assert_not_awaited()
 
     # -- progressive ergonomics (cache-backed, no forced discovery) -------- #
 

@@ -74,19 +74,23 @@ def _python_annotation(prop: dict[str, Any]) -> Any:
     return _JSON_SCHEMA_TO_PYTHON.get(json_type, Any)
 
 
-def _wire_names(spec: TaskResource) -> dict[str, str]:
+def _map_python_names_to_schema_names(spec: TaskResource) -> dict[str, str]:
     """Map each parameter's Python name to the name the task's schema uses.
 
     Empty when a parameter cannot have a keyword argument of its own: its normalised name
     is not an identifier, is a reserved word, or collides with another parameter's.
     """
-    names: dict[str, str] = {}
-    for wire_name in (spec.parameters or {}).get("properties", {}):
-        python_name = _normalise(wire_name)
-        if not python_name.isidentifier() or keyword.iskeyword(python_name) or python_name in names:
+    schema_name_by_python_name: dict[str, str] = {}
+    for schema_name in (spec.parameters or {}).get("properties", {}):
+        python_name = _normalise(schema_name)
+        if (
+            not python_name.isidentifier()
+            or keyword.iskeyword(python_name)
+            or python_name in schema_name_by_python_name
+        ):
             return {}
-        names[python_name] = wire_name
-    return names
+        schema_name_by_python_name[python_name] = schema_name
+    return schema_name_by_python_name
 
 
 def _signature_from_schema(spec: TaskResource) -> inspect.Signature:
@@ -99,15 +103,17 @@ def _signature_from_schema(spec: TaskResource) -> inspect.Signature:
     schema = spec.parameters or {}
     properties: dict[str, Any] = schema.get("properties", {})
     required = list(schema.get("required", []))
-    names = _wire_names(spec)
-    python_names = {wire_name: python_name for python_name, wire_name in names.items()}
+    schema_name_by_python_name = _map_python_names_to_schema_names(spec)
+    python_name_by_schema_name = {
+        schema_name: python_name for python_name, schema_name in schema_name_by_python_name.items()
+    }
 
     parameters: list[inspect.Parameter] = []
-    if names or not properties:
+    if schema_name_by_python_name or not properties:
         for name in required:
             parameters.append(
                 inspect.Parameter(
-                    python_names.get(name, name),
+                    python_name_by_schema_name.get(name, name),
                     inspect.Parameter.KEYWORD_ONLY,
                     annotation=_python_annotation(properties.get(name, {})),
                 )
@@ -117,7 +123,7 @@ def _signature_from_schema(spec: TaskResource) -> inspect.Signature:
                 continue
             parameters.append(
                 inspect.Parameter(
-                    python_names[name],
+                    python_name_by_schema_name[name],
                     inspect.Parameter.KEYWORD_ONLY,
                     default=prop.get("default", None),
                     annotation=_python_annotation(prop),
@@ -125,13 +131,17 @@ def _signature_from_schema(spec: TaskResource) -> inspect.Signature:
             )
     # Preview tasks are an explicit opt-in, whether or not the task is behind a feature flag.
     parameters.append(inspect.Parameter("preview", inspect.Parameter.KEYWORD_ONLY, default=False, annotation=bool))
-    if properties and not names:
+    if properties and not schema_name_by_python_name:
         parameters.append(inspect.Parameter("parameters", inspect.Parameter.VAR_KEYWORD, annotation=Any))
     return inspect.Signature(parameters, return_annotation=dict)
 
 
-def _check_fallback_parameters(spec: TaskResource, parameters: dict[str, Any], label: str) -> None:
-    """Enforce required and declared parameter names when ``bind`` uses ``**parameters``."""
+def _check_parameter_names_against_schema(spec: TaskResource, parameters: dict[str, Any], label: str) -> None:
+    """Raise ``TypeError`` if a required schema parameter is missing or a parameter is not in the schema.
+
+    ``signature.bind`` already does this for keyword arguments. This covers the
+    ``**parameters`` fallback, where any names are accepted.
+    """
     schema = spec.parameters or {}
     properties: dict[str, Any] = schema.get("properties", {})
     for name in schema.get("required", []):
@@ -204,31 +214,39 @@ class ComputeClient:
         :raises TypeError: If the parameters do not match the task's schema.
         """
         spec = await self._resolve_spec(topic, task)
-        label = f"{topic}.{_normalise(task)}"
+        label = f"{_normalise(topic)}.{_normalise(task)}"
         signature = _signature_from_schema(spec)
         try:
             bound = signature.bind(**parameters)
         except TypeError as error:
+            # ``bind`` doesn't say which task was called, so name it as Python does for a
+            # regular function. The original error adds nothing beyond its message, which
+            # is kept, so its traceback is not chained.
             raise TypeError(f"{label}.run(): {error}") from None
 
         # Forward only what the caller actually passed, so unset optionals fall back to the
-        # platform's own defaults while an explicit ``None`` still reaches the wire.
-        wire_parameters = dict(bound.arguments)
-        preview = bool(wire_parameters.pop("preview", signature.parameters["preview"].default))
-        names = _wire_names(spec)
-        if names:
-            wire_parameters = {names.get(name, name): value for name, value in wire_parameters.items()}
+        # platform's own defaults while an explicit ``None`` is still sent.
+        bound_parameters = dict(bound.arguments)
+        preview = bool(bound_parameters.pop("preview", signature.parameters["preview"].default))
+        schema_name_by_python_name = _map_python_names_to_schema_names(spec)
+        if schema_name_by_python_name:
+            schema_parameters = {
+                schema_name_by_python_name.get(python_name, python_name): value
+                for python_name, value in bound_parameters.items()
+            }
         else:
-            wire_parameters.update(wire_parameters.pop("parameters", {}))
+            # ``**parameters`` fallback: ``run`` only takes ``preview`` and ``**parameters``,
+            # and the caller already used the schema's names.
+            schema_parameters = dict(bound_parameters.pop("parameters", {}))
             if (spec.parameters or {}).get("properties"):
-                _check_fallback_parameters(spec, wire_parameters, label)
+                _check_parameter_names_against_schema(spec, schema_parameters, label)
 
         job: JobClient[dict] = await JobClient.submit(
             connector=self._connector,
             org_id=self._org_id,
             topic=spec.topic,
             task=spec.name,
-            parameters=wire_parameters,
+            parameters=schema_parameters,
             result_type=dict,
             preview=preview,
         )
