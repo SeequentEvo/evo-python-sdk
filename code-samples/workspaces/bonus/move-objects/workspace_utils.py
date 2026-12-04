@@ -1,3 +1,4 @@
+from html import escape
 from uuid import UUID
 
 import ipywidgets as widgets
@@ -182,11 +183,11 @@ class ObjectSelectorWidget:
         info_html = f"""
         <div style="margin-top: 10px; padding: 10px; background-color: #f0f0f0; border-radius: 5px;">
             <b>Object Details:</b><br/>
-            <b>Name:</b> {self._format_object_name(selected_obj)}<br/>
-            <b>Path:</b> {selected_obj.path}<br/>
+            <b>Name:</b> {escape(self._format_object_name(selected_obj))}<br/>
+            <b>Path:</b> {escape(selected_obj.path)}<br/>
             <b>ID:</b> {selected_obj.id}<br/>
-            <b>Schema:</b> {selected_obj.schema_id}<br/>
-            <b>Version:</b> {selected_obj.version_id}<br/>
+            <b>Schema:</b> {escape(str(selected_obj.schema_id))}<br/>
+            <b>Version:</b> {escape(selected_obj.version_id)}<br/>
             <b>Created:</b> {selected_obj.created_at.strftime("%Y-%m-%d %H:%M:%S")}<br/>
             <b>Modified:</b> {selected_obj.modified_at.strftime("%Y-%m-%d %H:%M:%S")}<br/>
         </div>
@@ -345,8 +346,8 @@ class TargetWorkspaceSelectorWidget:
         <div style="margin-top: 10px; padding: 10px; background-color: #e8f4f8; border-radius: 5px;">
             <b>Operation Summary:</b><br/>
             <b>Action:</b> {operation} object<br/>
-            <b>From:</b> {current_ws.display_name}<br/>
-            <b>To:</b> {selected_ws.display_name}<br/>
+            <b>From:</b> {escape(current_ws.display_name)}<br/>
+            <b>To:</b> {escape(selected_ws.display_name)}<br/>
             <b>Target Workspace ID:</b> {selected_ws.id}<br/>
         </div>
         """
