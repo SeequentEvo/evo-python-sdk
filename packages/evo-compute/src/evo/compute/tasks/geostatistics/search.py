@@ -104,9 +104,10 @@ class SimpleSearchNeighborhood(_SearchNeighborhoodBase):
 class SearchNeighborhood(_SearchNeighborhoodBase):
     """Extended search neighborhood adding octant, quadrant, and drillhole controls to `ellipsoid`, `max_samples`, and `min_samples`.
 
-    Used by estimation and declustering tasks (Kriging, IDW, KNN, and
-    Declustering) that support sector (octant / quadrant) and drillhole quotas
-    in addition to the base `ellipsoid`, `max_samples`, and `min_samples` fields.
+    Used by estimation and declustering tasks (Kriging, IDW, KNN,
+    Cross-validation, and Declustering) that support sector (octant / quadrant)
+    and drillhole quotas in addition to the base `ellipsoid`, `max_samples`, and
+    `min_samples` fields.
 
     ```python
     search = SearchNeighborhood(

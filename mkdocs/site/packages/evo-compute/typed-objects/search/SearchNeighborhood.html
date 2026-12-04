@@ -90,9 +90,10 @@
 
 
         <p>Extended search neighborhood adding octant, quadrant, and drillhole controls to <code>ellipsoid</code>, <code>max_samples</code>, and <code>min_samples</code>.</p>
-<p>Used by estimation and declustering tasks (Kriging, IDW, KNN, and
-Declustering) that support sector (octant / quadrant) and drillhole quotas
-in addition to the base <code>ellipsoid</code>, <code>max_samples</code>, and <code>min_samples</code> fields.</p>
+<p>Used by estimation and declustering tasks (Kriging, IDW, KNN,
+Cross-validation, and Declustering) that support sector (octant / quadrant)
+and drillhole quotas in addition to the base <code>ellipsoid</code>, <code>max_samples</code>, and
+<code>min_samples</code> fields.</p>
 <pre><code class="language-python">search = SearchNeighborhood(
     ellipsoid=Ellipsoid(
         ranges=EllipsoidRanges(major=200.0, semi_major=150.0, minor=100.0),
