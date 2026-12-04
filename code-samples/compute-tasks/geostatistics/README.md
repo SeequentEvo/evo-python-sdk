@@ -8,6 +8,7 @@ This suite of notebooks use the [Evo Python SDK](https://github.com/SeequentEvo/
 2. [Grid-based declustering](2-declustering.ipynb) retrieves the pointset and block model objects, runs the Evo declustering task to perform inverse distance weighted declustering and compares the weighted composite values to the naive distribution.
 3. [Estimation](3-estimation.ipynb) retrieves the composites, variogram model, and block model; visualizes the variogram's principal directions; and runs kriging, inverse distance weighting (IDW), and k-nearest neighbors (KNN). Results (`Cu_OK`, `Cu_IDW`, and `Cu_KNN`) are written directly to the BlockSync block model.
 4. [Conditional simulation](4-simulation.ipynb) is focused on performing the conditional simulation workflow (also leveraged by Leapfrog's simulation implementation). 
+5. [Complex estimation](5-complex-estimation.ipynb) runs multi-pass estimation on Early Diorite (`Cu_MP`) and combined estimation across the Early Diorite, Intermineral diorite, Basement, Dacite and Cover domains (`Cu_CE`), recording which pass and domain estimator produced each block. Both tasks organise their outputs into BlockSync column groups.
 
 ## Before You Start
 

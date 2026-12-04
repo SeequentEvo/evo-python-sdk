@@ -68,6 +68,7 @@ from .geostatistics import SearchNeighborhood, SimpleSearchNeighborhood
 
 # Break Ties-specific result types
 from .geostatistics.break_ties import BreakTiesResult
+from .geostatistics.combined_estimation import CombinedResult
 
 # Declustering result types
 from .geostatistics.declustering import DeclusteringResult
@@ -80,6 +81,7 @@ from .geostatistics.kriging import (
 
 # Location-Wise result types
 from .geostatistics.location_wise import LocationWiseResult
+from .geostatistics.multi_pass_estimation import MultiPassResult
 
 
 @overload
@@ -178,6 +180,7 @@ __all__ = [
     "AnyOfFilter",
     "BlockDiscretization",
     "BreakTiesResult",
+    "CombinedResult",
     "CreateAttribute",
     "DeclusteringResult",
     "Ellipsoid",
@@ -187,6 +190,7 @@ __all__ = [
     "KrigingDiagnostics",
     "KrigingResult",
     "LocationWiseResult",
+    "MultiPassResult",
     "Rotation",
     "SearchNeighborhood",
     "SimpleSearchNeighborhood",

@@ -14,6 +14,8 @@
 This package groups all geostatistics-topic compute tasks:
 
 - **kriging** — Kriging interpolation
+- **multi_pass_estimation** — Sequential kriging, IDW and KNN fallback estimation
+- **combined_estimation** — Independent domain estimators combined into one target update
 - **knn** — K-nearest neighbour estimation
 - **idw** — Inverse distance weighting estimation
 - **break_ties** — Spatial tie-breaking
@@ -39,6 +41,7 @@ Example::
 """
 
 from . import break_ties as _break_ties_module  # noqa: F401
+from . import combined_estimation as _combined_estimation_module  # noqa: F401
 from . import conditional_turning_bands as _conditional_turning_bands_module  # noqa: F401
 from . import conditioned_simulator as _conditioned_simulator_module  # noqa: F401
 from . import continuous_distribution as _continuous_distribution_module  # noqa: F401
@@ -48,10 +51,12 @@ from . import knn as _knn_module  # noqa: F401
 from . import kriging as _kriging_module  # noqa: F401
 from . import location_wise as _location_wise_module  # noqa: F401
 from . import loss_calculation as _loss_calculation_module  # noqa: F401
+from . import multi_pass_estimation as _multi_pass_estimation_module  # noqa: F401
 from . import normal_score as _normal_score_module  # noqa: F401
 from . import profit_calculation as _profit_calculation_module  # noqa: F401
 from . import simulation_report as _simulation_report_module  # noqa: F401
 from .break_ties import BreakTiesResult
+from .combined_estimation import CombinedResult
 from .conditional_turning_bands import ConditionalTurningBandsResult
 from .declustering import DeclusteringResult
 from .idw import IDWResult
@@ -63,11 +68,13 @@ from .kriging import (
     KrigingResult,
 )
 from .location_wise import LocationWiseResult
+from .multi_pass_estimation import MultiPassResult
 from .search import SearchNeighborhood, SimpleSearchNeighborhood
 
 __all__ = [
     "BlockDiscretization",
     "BreakTiesResult",
+    "CombinedResult",
     "ConditionalTurningBandsResult",
     "DeclusteringResult",
     "Filter",
@@ -76,6 +83,7 @@ __all__ = [
     "KrigingDiagnostics",
     "KrigingResult",
     "LocationWiseResult",
+    "MultiPassResult",
     "SearchNeighborhood",
     "SimpleSearchNeighborhood",
 ]
