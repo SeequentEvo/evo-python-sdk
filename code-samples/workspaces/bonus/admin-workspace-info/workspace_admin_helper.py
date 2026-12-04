@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+from html import escape
 from uuid import UUID
 
 import ipywidgets as widgets
@@ -384,9 +385,9 @@ class InstanceSelectorWidget:
         self.info_display.value = (
             "<div style='margin-top:10px; padding:10px; background-color:#f0f8e8; border-radius:5px;'>"
             "<b>Selected configuration</b><br/>"
-            f"<b>Instance:</b> {selected_org.display_name}<br/>"
+            f"<b>Instance:</b> {escape(selected_org.display_name)}<br/>"
             f"<b>Instance ID:</b> <code>{selected_org.id}</code><br/>"
-            f"<b>Hub URL:</b> <code>{hub.url}</code>"
+            f"<b>Hub URL:</b> <code>{escape(hub.url)}</code>"
             "</div>"
         )
 
@@ -423,7 +424,7 @@ class InstanceSelectorWidget:
         except Exception as exc:
             self.info_display.value = (
                 "<div style='margin-top:10px; padding:10px; background-color:#f8d7da; border-radius:5px;'>"
-                f"⚠ Error loading instances: {exc}"
+                f"⚠ Error loading instances: {escape(str(exc))}"
                 "</div>"
             )
 
@@ -501,7 +502,7 @@ class UserBrowserWidget:
             .reset_index(drop=True)
         )
         total = len(group)
-        self._title.value = f"<b>{ws_name}</b> — {total} user{'s' if total != 1 else ''}"
+        self._title.value = f"<b>{escape(str(ws_name))}</b> — {total} user{'s' if total != 1 else ''}"
         with self._output:
             self._output.clear_output(wait=True)
             display(group)
