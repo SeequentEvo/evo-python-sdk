@@ -35,16 +35,29 @@ async def _drain_tasks(*tasks: asyncio.Future[_T]) -> list[_T | BaseException]:
 
 async def run_upload_preparation(function: Callable[_P, _T], *args: _P.args, **kwargs: _P.kwargs) -> _T:
     """Run synchronous preparation in the default executor, draining active work on cancellation."""
-    worker = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
+    result: list[_T] = []
+
+    def prepare() -> None:
+        nonlocal function, args, kwargs
+        try:
+            result.append(function(*args, **kwargs))
+        finally:
+            # The executor can still hold this closure after the event loop resumes the upload.
+            del function, args, kwargs
+
+    worker = asyncio.create_task(asyncio.to_thread(prepare))
     try:
-        return await asyncio.shield(worker)
+        await asyncio.shield(worker)
+        return result[0]
     except asyncio.CancelledError:
-        for result in await _drain_tasks(worker):
-            if isinstance(result, Exception):
+        for outcome in await _drain_tasks(worker):
+            if isinstance(outcome, Exception):
                 logger.debug(
-                    "Preparation failed during cancellation", exc_info=(type(result), result, result.__traceback__)
+                    "Preparation failed during cancellation", exc_info=(type(outcome), outcome, outcome.__traceback__)
                 )
         raise
+    finally:
+        result.clear()
 
 
 async def gather_cancelling(*coroutines: Coroutine[Any, Any, _T]) -> list[_T]:

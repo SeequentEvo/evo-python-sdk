@@ -105,6 +105,15 @@ class TestObjectDataClient(TestWithConnector, TestWithStorage):
         references = {}
         uploaded = []
         save = self.data_client.save_table
+        loop = asyncio.get_running_loop()
+        run_in_executor = loop.run_in_executor
+        jobs = []
+
+        def submit(executor, function, *args):
+            future = run_in_executor(executor, function, *args)
+            # The event loop can resume an upload before the executor drops its callable and future.
+            jobs.append((function, args, future))
+            return future
 
         def record_table(table, table_format=None):
             table_info = save(table, table_format)
@@ -118,6 +127,7 @@ class TestObjectDataClient(TestWithConnector, TestWithStorage):
 
         # A plain function avoids Mock retaining its call arguments (the Arrow tables).
         with (
+            mock.patch.object(loop, "run_in_executor", new=submit),
             mock.patch.object(self.data_client, "save_table", new=record_table),
             mock.patch("evo.objects.io.ObjectDataUpload.upload_from_cache", new=upload),
         ):
