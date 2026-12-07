@@ -59,7 +59,7 @@ Run it manually via *Actions → Dependabot Triage → Run workflow*; tick `dry_
 
 - **Alert does not apply / cannot be fixed:** dismiss it in *Security → Dependabot* with a reason
   (*Fix has started*, *No bandwidth*, *Risk is tolerable*, *Inaccurate*, *Not used*) and a comment explaining why. Dismissed alerts drop off the issue and the fix PR.
-- **Unwanted version updates:** add an `ignore:` entry for the dependency in `.github/dependabot.yml` with a comment and Jira ticket.
+- **Unwanted version updates:** add an `ignore:` entry for the dependency in `.github/dependabot.yml` with a comment explaining why.
   Never ignore security updates broadly.
 - **Failing or major-bump PRs:** fix manually in a separate PR through normal review; close the original if superseded.
 
