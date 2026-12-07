@@ -3,7 +3,7 @@ version: 2
 # Weekly, grouped *version* updates. Security updates are driven by Dependabot
 # alerts and are NOT affected by this file (nothing here ignores them, and
 # `open-pull-requests-limit` does not cap security update PRs).
-# Triage of alerts/PRs is handled by .github/workflows/dependabot-triage.yml.
+# Triage and fix PRs for alerts are handled by .github/workflows/dependabot-triage.yml.
 
 updates:
   # Root uv workspace (pyproject.toml + uv.lock, all packages/* members)
