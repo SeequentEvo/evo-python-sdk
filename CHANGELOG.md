@@ -1,5 +1,52 @@
 # Changelog
 
+## evo-objects@v0.12.1
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-objects
+* Add MCP opt-in metadata to client operations by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/433
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-objects@v0.12.0...evo-objects@v0.12.1
+
+## evo-files@v0.3.1
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-files
+* Add MCP opt-in metadata to client operations by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/433
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-files@v0.3.0...evo-files@v0.3.1
+
+## evo-colormaps@v0.1.1
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-colormaps
+* Add MCP opt-in metadata to client operations by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/433
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-colormaps@v0.1.0...evo-colormaps@v0.1.1
+
+## evo-blockmodels@v0.11.1
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-blockmodels
+* Add MCP opt-in metadata to client operations by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/433
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-blockmodels@v0.11.0...evo-blockmodels@v0.11.1
+
+## evo-sdk-common@v0.7.1
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### evo-sdk-common
+* Add MCP opt-in metadata to client operations by @GriffinBaxterSeequent in https://github.com/SeequentEvo/evo-python-sdk/pull/433
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-sdk-common@v0.7.0...evo-sdk-common@v0.7.1
+
 ## evo-objects@v0.12.0
 <!-- Release notes generated using configuration in .github/release.yml at main -->
 
