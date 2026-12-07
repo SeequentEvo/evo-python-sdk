@@ -23,6 +23,7 @@ from evo.common import (
     ServiceHealth,
     ServiceUser,
 )
+from evo.common.mcp import mcp_tool
 from evo.common.utils import get_service_health
 
 from .data import (
@@ -160,6 +161,14 @@ class ColormapAPIClient(BaseAPIClient):
         """
         return await get_service_health(self._connector, "visualization", check_type=check_type)
 
+    @mcp_tool(
+        effect="additive",
+        description=(
+            "Create a new continuous, discrete, or category colormap in the current workspace. "
+            "Does not replace an existing colormap or associate it with an object. "
+            "Repeating the request can create another colormap."
+        ),
+    )
     async def create_colormap(
         self,
         colormap: ContinuousColormap | DiscreteColormap | CategoryColormap,
@@ -215,6 +224,7 @@ class ColormapAPIClient(BaseAPIClient):
         )
         return self._colormap_metadata_from_endpoint_model(response.root)
 
+    @mcp_tool(effect="read", description="Get a colormap's data and metadata by ID in the current workspace.")
     async def get_colormap_by_id(self, colormap_id: UUID) -> ColormapMetadata:
         """Get a colormap by ID.
 
@@ -231,6 +241,7 @@ class ColormapAPIClient(BaseAPIClient):
         )
         return self._colormap_metadata_from_endpoint_model(response.root)
 
+    @mcp_tool(effect="read", description="List all colormaps and their data in the current workspace.")
     async def get_colormap_collection(self) -> list[ColormapMetadata]:
         """Get all the colormaps in the current workspace.
 
@@ -244,6 +255,13 @@ class ColormapAPIClient(BaseAPIClient):
         )
         return [self._colormap_metadata_from_endpoint_model(model) for model in response.colormaps]
 
+    @mcp_tool(
+        effect="additive",
+        description=(
+            "Associate a colormap with an object attribute in the current workspace. "
+            "Only missing associations are added."
+        ),
+    )
     async def create_association(self, object_id: UUID, association: Association) -> AssociationMetadata:
         """Associate an existing colormap with a geoscience object.
 
@@ -264,6 +282,14 @@ class ColormapAPIClient(BaseAPIClient):
         )
         return self._association_metadata_from_endpoint_model(response, object_id)
 
+    @mcp_tool(
+        effect="additive",
+        description=(
+            "Associate colormaps with object attributes in the current workspace in batches of up to 128. "
+            "Only missing associations are added. "
+            "Earlier batches can remain applied if a later batch fails."
+        ),
+    )
     async def create_batch_associations(
         self,
         object_id: UUID,
@@ -312,6 +338,7 @@ class ColormapAPIClient(BaseAPIClient):
 
         return all_associations_metadata
 
+    @mcp_tool(effect="read")
     async def get_association(self, object_id: UUID, association_id: UUID) -> AssociationMetadata:
         """Get the specific colormap association for a geoscience object given an association UUID.
 
@@ -330,6 +357,7 @@ class ColormapAPIClient(BaseAPIClient):
         )
         return self._association_metadata_from_endpoint_model(response, object_id)
 
+    @mcp_tool(effect="read")
     async def get_association_collection(self, object_id: UUID) -> list[AssociationMetadata]:
         """Get all associations for a geoscience object.
 

@@ -17,3 +17,7 @@ runs:
       shell: bash
       run: |
         uv run python scripts/run_package_tests.py
+
+    - name: Check MCP opt-in completeness
+      shell: bash
+      run: uv run pytest tests/test_mcp_catalogue.py

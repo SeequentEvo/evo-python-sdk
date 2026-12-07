@@ -21,6 +21,7 @@ from evo import logging
 from evo.common import APIConnector, BaseAPIClient, Environment, HealthCheckType, ICache, IContext, ServiceHealth
 from evo.common._types import PathLike
 from evo.common.data import EmptyResponse, ServiceUser
+from evo.common.mcp import mcp_tool
 from evo.common.utils import get_service_health
 
 from ._types import Table
@@ -514,6 +515,7 @@ class BlockModelAPIClient(BaseAPIClient):
         version = extract_payload(job_id, job_status, models.Version)
         return _version_from_model(version)
 
+    @mcp_tool(effect="read")
     async def list_block_models(self) -> list[BlockModel]:
         """List block models in the current workspace.
 
@@ -528,6 +530,7 @@ class BlockModelAPIClient(BaseAPIClient):
 
         return [self._bm_from_model(m) for m in response.results]
 
+    @mcp_tool(effect="read")
     async def get_block_model(self, bm_id: UUID) -> BlockModel:
         """Get a block model by ID.
 
@@ -542,6 +545,7 @@ class BlockModelAPIClient(BaseAPIClient):
         )
         return self._bm_from_model(response)
 
+    @mcp_tool(effect="read")
     async def list_all_block_models(
         self, page_limit: int | None = 100, deleted: bool | None = None
     ) -> list[BlockModel]:
@@ -589,6 +593,13 @@ class BlockModelAPIClient(BaseAPIClient):
 
         return all_models
 
+    @mcp_tool(
+        effect="read",
+        description=(
+            "List block model versions in the current workspace, newest first. "
+            "Returns at most 100 versions or the service maximum. Column tags are not included."
+        ),
+    )
     async def list_versions(self, bm_id: UUID) -> list[ListingVersion]:
         """List versions of a block model.
 
@@ -611,6 +622,7 @@ class BlockModelAPIClient(BaseAPIClient):
 
         return [_version_listing_from_model(v) for v in response.results]
 
+    @mcp_tool(effect="read")
     async def list_all_versions(self, bm_id: UUID, page_limit: int | None = 100) -> list[ListingVersion]:
         """Return all versions of a block model, following paginated responses.
 
@@ -660,6 +672,7 @@ class BlockModelAPIClient(BaseAPIClient):
 
         return all_versions
 
+    @mcp_tool(effect="read")
     async def get_version(self, bm_id: UUID, version_uuid: UUID) -> Version:
         """Get a single version of a block model, including each column's ``tags``.
 
@@ -1262,6 +1275,7 @@ class BlockModelAPIClient(BaseAPIClient):
 
         return await self._update_model_no_data(bm_id, columns, comment=comment)
 
+    @mcp_tool(effect="destructive")
     async def update_groups(
         self,
         bm_id: UUID,
@@ -1321,6 +1335,7 @@ class BlockModelAPIClient(BaseAPIClient):
 
         return await self._update_model_no_data(bm_id, columns, comment=comment, groups=groups)
 
+    @mcp_tool(effect="destructive")
     async def rename_block_model_columns(
         self,
         bm_id: UUID,
@@ -1350,6 +1365,13 @@ class BlockModelAPIClient(BaseAPIClient):
 
         return await self._update_model_no_data(bm_id, columns, comment=comment)
 
+    @mcp_tool(
+        effect="destructive",
+        description=(
+            "Delete existing columns from a block model in the current workspace. "
+            "Returns the new version without those columns. No data upload or cache configuration is required."
+        ),
+    )
     async def delete_block_model_columns(
         self,
         bm_id: UUID,
@@ -1516,6 +1538,7 @@ class BlockModelAPIClient(BaseAPIClient):
             additional_headers=self._preview_headers(),
         )
 
+    @mcp_tool(effect="destructive")
     async def update_block_model_metadata(
         self,
         bm_id: UUID,
