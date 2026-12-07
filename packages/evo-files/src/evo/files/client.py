@@ -25,6 +25,7 @@ from evo.common import (
     ServiceUser,
 )
 from evo.common.data import EmptyResponse
+from evo.common.mcp import mcp_tool
 from evo.common.utils import get_service_health
 
 from .data import FileMetadata, FileVersion
@@ -163,6 +164,10 @@ class FileAPIClient(BaseAPIClient):
             items=[self._metadata_from_listed_file(file) for file in response.files],
         )
 
+    @mcp_tool(
+        effect="read",
+        description="List metadata for all files in the current workspace, optionally filtered by name or deleted state.",
+    )
     async def list_all_files(
         self, limit_per_request: int = 5000, name: str | None = None, deleted: bool = False
     ) -> list[FileMetadata]:
@@ -186,6 +191,13 @@ class FileAPIClient(BaseAPIClient):
             offset = page.next_offset
         return items
 
+    @mcp_tool(
+        effect="read",
+        description=(
+            "Get file metadata by path in the current workspace, without downloading its contents. "
+            "Return the latest version unless a version ID is supplied."
+        ),
+    )
     async def get_file_by_path(self, path: str, version_id: str | None = None) -> FileMetadata:
         """Get a file by its path.
 
@@ -201,6 +213,13 @@ class FileAPIClient(BaseAPIClient):
         )
         return self._metadata_from_endpoint_model(file_response)
 
+    @mcp_tool(
+        effect="read",
+        description=(
+            "Get file metadata by ID in the current workspace, without downloading its contents. "
+            "Return the latest version unless a version ID is supplied."
+        ),
+    )
     async def get_file_by_id(self, file_id: UUID, version_id: str | None = None, deleted: bool = False) -> FileMetadata:
         """Get a file by its ID.
 
@@ -218,6 +237,7 @@ class FileAPIClient(BaseAPIClient):
         )
         return self._metadata_from_endpoint_model(file_response)
 
+    @mcp_tool(effect="read")
     async def list_versions_by_path(self, path: str) -> list[FileVersion]:
         """List the versions of a file by path.
 
@@ -232,6 +252,7 @@ class FileAPIClient(BaseAPIClient):
         )
         return _versions_from_listed_versions(file_response.versions)
 
+    @mcp_tool(effect="read")
     async def list_versions_by_id(self, file_id: UUID, deleted: bool = False) -> list[FileVersion]:
         """List the versions of a file by ID
 
@@ -326,6 +347,7 @@ class FileAPIClient(BaseAPIClient):
             initial_url=response.upload,
         )
 
+    @mcp_tool(effect="destructive")
     async def restore_file_by_id(self, file_id: UUID) -> FileMetadata | None:
         """Restore a deleted file by ID.
 
@@ -350,6 +372,7 @@ class FileAPIClient(BaseAPIClient):
         else:
             return None
 
+    @mcp_tool(effect="destructive")
     async def delete_file_by_path(self, path: str) -> None:
         """Deletes a file by path.
 
@@ -361,6 +384,7 @@ class FileAPIClient(BaseAPIClient):
             file_path=path,
         )
 
+    @mcp_tool(effect="destructive")
     async def delete_file_by_id(self, file_id: UUID) -> None:
         """Deletes a file by ID.
 

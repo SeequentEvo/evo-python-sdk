@@ -1,5 +1,6 @@
 {
     "object_path": "A/m.json",
+    "folder_id": "00000000-0000-0000-0000-000000000009",
     "object_id": "00000000-0000-0000-0000-000000000002",
     "object": {
         "schema": "/objects/pointset/1.0.1/pointset.schema.json",
@@ -40,6 +41,7 @@
         "email": "t.user@example.com"
     },
     "etag": "",
+    "geojson_bounding_box_from_workspace_crs": false,
     "links": {
         "download": "https://unittest.localhost/path/geoscience-object/orgs/00000000-0000-0000-0000-0000000004d2/workspaces/00000000-0000-0000-0000-00000000162e/objects/path/A/m.json",
         "data": [

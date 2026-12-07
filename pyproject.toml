@@ -4,14 +4,15 @@ version = "0.3.0"
 description = "Python SDK for using Seequent Evo"
 requires-python = ">=3.11.5"
 dependencies = [
-    "evo-sdk-common[aiohttp,notebooks,jmespath]>=0.6.1",
-    "evo-widgets>=0.3.0",
-    "evo-blockmodels[aiohttp,notebooks,utils]>=0.10.0",
-    "evo-objects[aiohttp,notebooks,utils]>=0.7.0",
+    "evo-sdk-common[aiohttp,notebooks,jmespath]>=0.7.1",
+    "evo-widgets>=0.4.0",
+    "evo-blockmodels[aiohttp,notebooks,utils]>=0.11.0",
+    "evo-objects[aiohttp,notebooks,utils]>=0.12.0",
     "evo-files[aiohttp,notebooks]>=0.3.0",
     "evo-colormaps[aiohttp,notebooks]>=0.1.0",
     "evo-compute[aiohttp,notebooks]>=0.1.0",
     "jupyter",
+    "jupyter-server>=2.21.1",
     "authlib>=1.9.1",
     "pyjwt>=2.11.0",
     "plotly>=6.9.0",
@@ -50,7 +51,7 @@ extend-select = ["I", "RUF022"]
 known-first-party = ["evo"]
 
 [tool.uv]
-required-version = ">=0.9.0,<0.13.0"
+required-version = ">=0.9.0,<0.14.0"
 
 [tool.uv.sources]
 evo-sdk-common = { workspace = true }

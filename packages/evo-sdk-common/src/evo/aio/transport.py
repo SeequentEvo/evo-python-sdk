@@ -49,8 +49,7 @@ def _resolve_max_connections(num_pools: int | None, max_connections: int | None)
         warnings.warn(
             "AioTransport(num_pools=...) is deprecated, use max_connections=... instead",
             DeprecationWarning,
-            # Skip this helper, AioTransport.__init__ and pure_interface's metaclass __call__ to reach the caller.
-            stacklevel=4,
+            stacklevel=3,
         )
         max_connections, name = num_pools, "num_pools"
     else:

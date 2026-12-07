@@ -12,16 +12,20 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
+from typing import Annotated
 from uuid import UUID
+
+from pydantic import Field
 
 from evo import logging
 from evo.common import APIConnector, BaseAPIClient, HealthCheckType, ICache, IContext, Page, ServiceHealth
 from evo.common.data import EmptyResponse, Environment, OrderByOperatorEnum
+from evo.common.mcp import mcp_tool
 from evo.common.utils import get_service_health, parse_order_by
 
 from ..data import ObjectMetadata, ObjectOrderByEnum, ObjectReference, ObjectVersion, OrgObjectMetadata, Stage
 from ..endpoints import MetadataApi, ObjectsApi, StagesApi
-from ..endpoints.models import GeoscienceObject, MetadataUpdateBody, UpdateGeoscienceObject
+from ..endpoints.models import GeoscienceObject, MetadataUpdateBody, MoveObjectRequest, UpdateGeoscienceObject
 from ..exceptions import ObjectUUIDError
 from ..io import ObjectDataDownload, ObjectDataUpload
 from . import parse
@@ -118,6 +122,7 @@ class ObjectAPIClient(BaseAPIClient):
         )
         return parse.page_of_metadata(response, self._environment)
 
+    @mcp_tool(effect="read")
     async def list_all_objects(
         self,
         limit_per_request: int = 5000,
@@ -190,11 +195,11 @@ class ObjectAPIClient(BaseAPIClient):
             order_by=parsed_order_by,
             schema_id=schema_id,
             request_timeout=request_timeout,
-            permitted_workspaces_only=True,
             deleted=deleted,
         )
         return parse.page_of_metadata(response, self._environment)
 
+    @mcp_tool(effect="read")
     async def list_versions_by_path(
         self, path: str, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> list[ObjectVersion]:
@@ -215,6 +220,7 @@ class ObjectAPIClient(BaseAPIClient):
         )
         return parse.versions(response)
 
+    @mcp_tool(effect="read")
     async def list_versions_by_id(
         self, object_id: UUID, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> list[ObjectVersion]:
@@ -297,6 +303,14 @@ class ObjectAPIClient(BaseAPIClient):
             """
             return ObjectDataClient(environment=self._environment, connector=self._connector, cache=cache)
 
+    @mcp_tool(
+        effect="additive",
+        description=(
+            "Create a geoscience object at a path in the current workspace from a full object definition. "
+            "The definition must not contain a UUID. Use an unused path to create a distinct object. "
+            "Check the path and any current version before retrying."
+        ),
+    )
     async def create_geoscience_object(
         self, path: str, object_dict: dict, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> ObjectMetadata:
@@ -329,12 +343,17 @@ class ObjectAPIClient(BaseAPIClient):
         object_dict["uuid"] = result.object_id
         return parse.object_metadata(result, self._environment)
 
+    @mcp_tool(effect="destructive")
     async def move_geoscience_object(
         self, path: str, object_dict: dict, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> ObjectMetadata:
-        """Move an existing geoscience object to a new path in the geoscience object service.
+        """Move and/or rename an existing geoscience object by uploading it to a new path.
 
-        :param path: The new path to move the object to.
+        The path includes the object name, so a path in the same folder with a different name renames the object.
+        This uploads the object to the new path, which creates a new version of the object. To move or rename an
+        object without creating a new version, use `move_geoscience_object_by_id` instead.
+
+        :param path: The new path of the object, including its name.
         :param object_dict: The geoscience object to be moved.
         :param request_timeout: Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
@@ -356,6 +375,64 @@ class ObjectAPIClient(BaseAPIClient):
         )
         return parse.object_metadata(result, self._environment)
 
+    @mcp_tool(effect="destructive")
+    async def move_geoscience_object_by_id(
+        self,
+        object_id: UUID,
+        name: str | None = None,
+        folder_path: str | None = None,
+        folder_id: UUID | None = None,
+        request_timeout: int | float | tuple[int | float, int | float] | None = None,
+    ) -> ObjectMetadata:
+        """Move and/or rename an existing geoscience object (by UUID) without creating a new version.
+
+        Despite the name, this method also renames objects. Arguments that are `None` are left unchanged:
+
+        - Provide only `name` to rename the object in its current folder.
+        - Provide only `folder_path` and/or `folder_id` to move the object while keeping its name.
+        - Provide `name` together with a folder to move and rename the object in a single request.
+
+        If both `folder_path` and `folder_id` are provided, they must refer to the same folder.
+
+        :param object_id: The UUID of the geoscience object.
+        :param name: The new name of the object, including the `.json` extension.
+        :param folder_path: The path of the destination folder, starting with `/` and excluding the object name.
+            Missing intermediate folders are created.
+        :param folder_id: The UUID of an existing destination folder in the same workspace.
+        :param request_timeout: Timeout setting for this request. If one number is provided, it will be the
+            total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
+
+        :return: The metadata of the object. If nothing changed, because no arguments were provided or the destination
+            is the object's current location, the current metadata is returned and `modified_at` is unchanged.
+
+        :raises ObjectAlreadyExistsError: If an object with the same name already exists in the destination folder.
+        """
+        org_id = str(self._environment.org_id)
+        workspace_id = str(self._environment.workspace_id)
+        result = await self._objects_api.move_object_by_id(
+            object_id=str(object_id),
+            org_id=org_id,
+            workspace_id=workspace_id,
+            move_object_request=MoveObjectRequest(name=name, folder_id=folder_id, folder_path=folder_path),
+            request_timeout=request_timeout,
+        )
+        if isinstance(result, EmptyResponse):
+            # The service responds with 204 No Content when nothing changed, so fetch the current metadata.
+            result = await self._objects_api.get_object_by_id(
+                object_id=str(object_id),
+                org_id=org_id,
+                workspace_id=workspace_id,
+                request_timeout=request_timeout,
+            )
+        return parse.object_metadata(result, self._environment)
+
+    @mcp_tool(
+        effect="destructive",
+        description=(
+            "Replace an existing geoscience object in the current workspace with a full definition containing its UUID. "
+            "This replaces the whole object, not a partial patch. Omitted information is not preserved."
+        ),
+    )
     async def update_geoscience_object(
         self, object_dict: dict, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> ObjectMetadata:
@@ -396,7 +473,7 @@ class ObjectAPIClient(BaseAPIClient):
         :param request_timeout: Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
 
-        :return: A tuple containing the object metadata and a data model of the requested geoscience object.
+        :return: A DownloadedObject containing the metadata and access methods for the requested geoscience object.
         """
         reference = ObjectReference.new(environment=self._environment, object_path=path, version_id=version)
         return await DownloadedObject.from_reference(
@@ -411,6 +488,7 @@ class ObjectAPIClient(BaseAPIClient):
         object_id: UUID,
         version: str | None = None,
         request_timeout: int | float | tuple[int | float, int | float] | None = None,
+        deleted: bool = False,
     ) -> DownloadedObject:
         """Download a geoscience object definition (by UUID).
 
@@ -419,8 +497,11 @@ class ObjectAPIClient(BaseAPIClient):
             default.
         :param request_timeout: Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
+        :param deleted: When true, include deleted objects, including objects in deleted folders. Active objects are
+            still returned. Use `metadata.is_deleted` to check whether the downloaded object is deleted. By default,
+            downloading a deleted object raises a `GoneException`.
 
-        :return: A tuple containing the object metadata and a data model of the requested geoscience object.
+        :return: A DownloadedObject containing the metadata and access methods for the requested geoscience object.
         """
         reference = ObjectReference.new(environment=self._environment, object_id=object_id, version_id=version)
         return await DownloadedObject.from_reference(
@@ -428,26 +509,29 @@ class ObjectAPIClient(BaseAPIClient):
             reference=reference,
             cache=self._cache,
             request_timeout=request_timeout,
+            deleted=deleted,
         )
 
+    @mcp_tool(effect="read")
     async def get_latest_object_versions(
         self,
         object_ids: list[UUID],
-        batch_size: int = 500,
+        batch_size: Annotated[int, Field(strict=True, ge=1, le=500)] = 500,
         request_timeout: int | float | tuple[int | float, int | float] | None = None,
-    ) -> dict[UUID, str]:
+    ) -> dict[UUID, str | None]:
         """Get the latest version of each object by uuid.
 
         :param object_ids: A list of object uuids.
-        :param batch_size: The maximum number of objects to check in one API call (max 500).
+        :param batch_size: The maximum number of objects to check in one API call, an integer from 1 to 500.
         :param request_timeout: Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
 
-        :return: A mapping of uuids to the latest version id.
+        :return: A mapping of uuids to the latest version id, or None for an object that does not exist or is
+            deleted, including an object in a deleted parent folder. These entries are null in JSON.
         """
         offset = 0
         n_objects = len(object_ids)
-        latest_ids: dict[UUID, str] = {}
+        latest_ids: dict[UUID, str | None] = {}
         while batch_object_ids := object_ids[offset : min(offset + batch_size, n_objects)]:
             offset += batch_size
             response = await self._objects_api.list_object_version_ids(
@@ -459,6 +543,7 @@ class ObjectAPIClient(BaseAPIClient):
             latest_ids.update({UUID(latest.object_id): latest.version_id for latest in response})
         return latest_ids
 
+    @mcp_tool(effect="destructive")
     async def delete_object_by_path(
         self, path: str, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> None:
@@ -478,6 +563,7 @@ class ObjectAPIClient(BaseAPIClient):
             request_timeout=request_timeout,
         )
 
+    @mcp_tool(effect="destructive")
     async def delete_object_by_id(
         self, object_id: UUID, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> None:
@@ -497,6 +583,7 @@ class ObjectAPIClient(BaseAPIClient):
             request_timeout=request_timeout,
         )
 
+    @mcp_tool(effect="destructive")
     async def restore_geoscience_object(
         self, object_id: UUID, request_timeout: int | float | tuple[int | float, int | float] | None = None
     ) -> None | ObjectMetadata:
@@ -521,6 +608,7 @@ class ObjectAPIClient(BaseAPIClient):
             return None
         return parse.object_metadata(result, self._environment)
 
+    @mcp_tool(effect="read")
     async def list_stages(self) -> list[Stage]:
         """List all available stages in the organisation.
 
@@ -528,6 +616,7 @@ class ObjectAPIClient(BaseAPIClient):
         response = await self._stages_api.list_stages(org_id=str(self._environment.org_id))
         return [parse.stage(model) for model in response.stages]
 
+    @mcp_tool(effect="destructive")
     async def set_stage(self, object_id: UUID, version_id: int, stage_id: UUID) -> None:
         """Set the stage of a specific version of a geoscience object.
 

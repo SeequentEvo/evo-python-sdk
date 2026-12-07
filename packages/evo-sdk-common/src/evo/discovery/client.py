@@ -15,6 +15,7 @@ from uuid import UUID
 from pydantic import BaseModel, field_validator
 
 from evo.common import APIConnector, RequestMethod
+from evo.common.mcp import mcp_tool
 
 from .data import CentralInstance, Hub, Organization
 
@@ -123,6 +124,10 @@ class DiscoveryAPIClient:
             organization_name=instance.central.organization_name,
         )
 
+    @mcp_tool(
+        effect="read",
+        description="List organisations and hubs accessible to the current user for the requested services.",
+    )
     async def list_organizations(self, service_codes: Sequence[str] = ("evo",)) -> list[Organization]:
         """Get organizations with access to the specified services.
 

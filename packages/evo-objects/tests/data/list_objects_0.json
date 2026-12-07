@@ -3,6 +3,7 @@
         {
             "name": "m.json",
             "path": "/A/",
+            "folder_id": "00000000-0000-0000-0000-000000000009",
             "object_id": "00000000-0000-0000-0000-000000000002",
             "schema": "/objects/test/1.2.3/test.schema.json",
             "version_id": "2",
@@ -19,6 +20,7 @@
                 "email": "test@example.com"
             },
             "etag": "",
+            "geojson_bounding_box_from_workspace_crs": false,
             "links": {
                 "download": "https://unittest.localhost/path/geoscience-object/orgs/00000000-0000-0000-0000-0000000004d2/workspaces/00000000-0000-0000-0000-00000000162e/objects/path/A/m.json"
             },
@@ -46,6 +48,7 @@
                 "email": null
             },
             "etag": "",
+            "geojson_bounding_box_from_workspace_crs": false,
             "links": {
                 "download": "https://unittest.localhost/path/geoscience-object/orgs/00000000-0000-0000-0000-0000000004d2/workspaces/00000000-0000-0000-0000-00000000162e/objects/path/A/n.json"
             }
