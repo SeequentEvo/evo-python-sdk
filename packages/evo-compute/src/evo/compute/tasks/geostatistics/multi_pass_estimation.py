@@ -155,7 +155,7 @@ class KrigingPassParameters(_EstimationPassParameters):
     type: Literal["kriging"] = "kriging"
     variogram: GeoscienceObjectReference
     method: SimpleKriging | OrdinaryKriging = Field(default_factory=OrdinaryKriging, alias="kriging_method")
-    block_discretisation: BlockDiscretization | None = Field(None, alias="block_discretization")
+    block_discretization: BlockDiscretization | None = None
 
 
 class EstimationPass(BaseModel):

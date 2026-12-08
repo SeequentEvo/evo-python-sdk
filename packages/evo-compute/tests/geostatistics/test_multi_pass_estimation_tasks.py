@@ -52,7 +52,7 @@ class TestMultiPassParameters(TestCase):
             source=self.source,
             search=self.search,
             variogram=VARIOGRAM_URL,
-            block_discretisation=BlockDiscretization(nx=2),
+            block_discretization=BlockDiscretization(nx=2),
         )
 
     def make_params(self, **kwargs):
