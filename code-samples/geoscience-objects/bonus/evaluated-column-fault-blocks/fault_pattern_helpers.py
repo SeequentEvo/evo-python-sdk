@@ -30,6 +30,9 @@ from evo.notebooks import FeedbackWidget
 # Folders that only group the volumes of their parent (for example the "Output Volumes" folder of a fault block).
 GENERIC_FOLDER_NAMES = {"output volumes"}
 
+# The columns of location.distances of a downhole collection, in order.
+DEPTH_COLUMNS = ("Final depth", "Target depth", "Current depth")
+
 
 def strip_json(name: str) -> str:
     return name[: -len(".json")] if name.endswith(".json") else name
@@ -64,7 +67,7 @@ class FaultPatternHelper:
         return table.to_pandas()
 
     async def download_collars(self, obj, body: dict) -> pd.DataFrame:
-        """Download the hole IDs and collar coordinates of a downhole collection (one row per hole)."""
+        """Download the hole IDs, collar coordinates and hole depths of a downhole collection (one row per hole)."""
         location = body["location"]
         name = strip_json(obj.name)
         collars = await self.download_dataframe(obj, location["coordinates"], f"Downloading collars of '{name}'")
@@ -73,7 +76,7 @@ class FaultPatternHelper:
 
         # Row i of the coordinates belongs to the hole whose hole_id value is in row i.
         hole_id_lookup = dict(zip(hole_id_table.iloc[:, 0], hole_id_table.iloc[:, 1]))
-        return pd.DataFrame(
+        holes = pd.DataFrame(
             {
                 "Hole ID": [hole_id_lookup.get(key, "") for key in hole_id_values.iloc[:, 0]],
                 "X": collars.iloc[:, 0].to_numpy(dtype=np.float64),
@@ -81,6 +84,13 @@ class FaultPatternHelper:
                 "Z": collars.iloc[:, 2].to_numpy(dtype=np.float64),
             }
         )
+
+        # location.distances has one row per hole and the columns final, target and current depth.
+        if "distances" in location:
+            distances = await self.download_dataframe(obj, location["distances"], f"Downloading depths of '{name}'")
+            for column, label in zip(distances.columns[:3], DEPTH_COLUMNS):
+                holes[label] = distances[column].to_numpy(dtype=np.float64)
+        return holes
 
     async def download_model_mesh(self, obj, body: dict) -> dict:
         """Download the shared triangle mesh (vertices, triangle indices and part chunks) of a geological model."""
@@ -233,23 +243,62 @@ class VolumeSelectorWidget(widgets.VBox):
 
 
 class AttributeOptionsWidget(widgets.VBox):
-    """The name of the new attribute and the vertical line option."""
+    """The name of the new attribute, the hole rule (collar or majority length) and the vertical line option.
 
-    def __init__(self, default_name: str = "Fault_Block"):
+    ``depth_columns`` are the columns that can hold the hole depth for the majority length rule. The first one is
+    pre-selected, and then the majority length rule is the default.
+    """
+
+    RULES = [
+        ("Collar: the volume that contains the collar coordinates", "collar"),
+        ("Majority length: the volume that contains most of the hole", "majority"),
+    ]
+
+    def __init__(self, depth_columns=(), default_name: str = "Fault_Block"):
+        style = {"description_width": "150px"}
         self._name = widgets.Text(
-            value=default_name,
-            description="Attribute name:",
-            style={"description_width": "150px"},
+            value=default_name, description="Attribute name:", style=style, layout=widgets.Layout(width="50%")
+        )
+        depth_guess = next(iter(depth_columns), None)
+        self._rule = widgets.Dropdown(
+            options=self.RULES,
+            value="majority" if depth_guess is not None else "collar",
+            description="Hole rule:",
+            style=style,
+            layout=widgets.Layout(width="70%"),
+        )
+        self._depth = widgets.Dropdown(
+            options=[("Select a column...", None)] + [(str(column), column) for column in depth_columns],
+            value=depth_guess,
+            description="Hole depth column:",
+            style=style,
             layout=widgets.Layout(width="50%"),
         )
         self._vertical_line = widgets.Checkbox(
             value=True, description="Use vertical line for collars above a volume", indent=False
         )
-        super().__init__([self._name, self._vertical_line])
+        self._rule.observe(self._update_depth, names="value")
+        self._update_depth()
+        super().__init__([self._name, self._rule, self._depth, self._vertical_line])
+
+    def _update_depth(self, _=None):
+        self._depth.layout.display = None if self._rule.value == "majority" else "none"
 
     @property
     def attribute_name(self) -> str:
         return self._name.value.strip()
+
+    @property
+    def rule(self) -> str:
+        """``"collar"`` or ``"majority"``."""
+        return self._rule.value
+
+    @property
+    def depth_column(self):
+        """The hole depth column (only used by the majority length rule)."""
+        if self.rule == "majority" and self._depth.value is None:
+            raise ValueError("Select the hole depth column for the majority length rule.")
+        return self._depth.value
 
     @property
     def use_vertical_line(self) -> bool:
