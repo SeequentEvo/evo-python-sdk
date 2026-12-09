@@ -152,12 +152,11 @@ and <code>help(client.&lt;topic&gt;.&lt;task&gt;.run)</code> describe the tasks 
             <td>
               <div class="doc-md-description">
                 <p>Check the parameters against the task's JSON Schema before submitting
-(required-field presence, and, under <code>deep_validation</code>, the whole payload).
+(required-field presence, and, under <code>deep_validation</code>, known value constraints).
 Defaults to <code>True</code>. <code>False</code> turns off deep validation too, whatever
-<code>deep_validation</code> says. It does <em>not</em> make the call unchecked: the parameters are
-still matched to the names the schema declares, so an unknown or missing required
-parameter is still rejected. That is how the payload is built, not a validation
-pass, and there is no useful call to make without it.</p>
+<code>deep_validation</code> says. It does <em>not</em> make the call unchecked: required parameters
+are still checked, and explicit extra-field rules still apply. Custom runners also
+retain their own parameter checks.</p>
               </div>
             </td>
             <td>
@@ -173,7 +172,7 @@ pass, and there is no useful call to make without it.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Additionally run full JSON Schema Draft 2020-12 validation.
+                <p>Additionally check the full JSON Schema Draft 2020-12 constraints.
 Defaults to <code>False</code>. Only consulted when <code>validate</code> is <code>True</code>.</p>
               </div>
             </td>
@@ -224,6 +223,30 @@ set here or passed to <code>arun</code>. A task's <code>run(...)</code> takes on
 
 
 
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="evo.compute.engine.ComputeClient.context" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">context</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">context</span><span class="p">:</span> <span class="n">IContext</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The context used to submit tasks and load their results.</p>
+
+    </div>
+
+</div>
 
 
 
@@ -333,16 +356,17 @@ authentication, access and network errors are raised to the caller.</p>
     <span class="n">validate</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">deep_validation</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">check_schemas</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">TaskResult</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Run a task by name and wait for its hydrated results.</p>
+        <p>Run a task by name and wait for its results, using its custom runner when one is registered.</p>
 <p><code>parameters</code> holds the task's parameters exactly as its schema names them, such as
 <code>{"target-face-count": 1000}</code>, so a dictionary built from the published schema can
 be passed as is. Topic and task names may be spelled as the platform publishes them
-or with underscores.</p>
+or with underscores. Custom tasks return their native result; other tasks return
+<code>TaskResult</code>.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -430,8 +454,8 @@ or with underscores.</p>
             <td>
               <div class="doc-md-description">
                 <p>Override the client's schema-validation setting for this call.
-<code>False</code> skips deep validation too, but never the check that rejects unknown
-or missing parameters.</p>
+<code>False</code> skips the schema checks, but not the check for required parameters or
+the schema's explicit extra-field rules.</p>
               </div>
             </td>
             <td>
@@ -487,11 +511,11 @@ Falls back to <code>validate</code> when neither is set.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><a class="autorefs autorefs-internal" title="evo.compute.outputs.TaskResult" href="TaskResult.html#evo.compute.outputs.TaskResult">TaskResult</a></code>
+                  <code><span title="typing.Any">Any</span></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The hydrated results of the finished job.</p>
+                <p>The results of the finished job.</p>
               </div>
             </td>
           </tr>
