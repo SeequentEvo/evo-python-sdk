@@ -152,10 +152,12 @@ and <code>help(client.&lt;topic&gt;.&lt;task&gt;.run)</code> describe the tasks 
             <td>
               <div class="doc-md-description">
                 <p>Check the parameters against the task's JSON Schema before submitting
-(required-field presence). Defaults to <code>True</code>. <code>False</code> turns off deep validation
-too, whatever <code>deep_validation</code> says. It does <em>not</em> make the call unchecked: the
-parameters are still checked against the task's parameter names, so unknown or
-missing parameters are always rejected.</p>
+(required-field presence, and, under <code>deep_validation</code>, the whole payload).
+Defaults to <code>True</code>. <code>False</code> turns off deep validation too, whatever
+<code>deep_validation</code> says. It does <em>not</em> make the call unchecked: the parameters are
+still matched to the names the schema declares, so an unknown or missing required
+parameter is still rejected. That is how the payload is built, not a validation
+pass, and there is no useful call to make without it.</p>
               </div>
             </td>
             <td>
@@ -172,13 +174,34 @@ missing parameters are always rejected.</p>
             <td>
               <div class="doc-md-description">
                 <p>Additionally run full JSON Schema Draft 2020-12 validation.
-    Defaults to <code>False</code>. Only consulted when <code>validate</code> is <code>True</code>.</p>
-<p><code>validate</code> and <code>deep_validation</code> are engine options, so they are set here or passed to
-<code>arun</code>. A task's <code>run(...)</code> takes only the task's own parameters.</p>
+Defaults to <code>False</code>. Only consulted when <code>validate</code> is <code>True</code>.</p>
               </div>
             </td>
             <td>
                   <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>check_schemas</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Check that each referenced geoscience object is of a schema the
+    task declares support for. Defaults to following <code>validate</code>. Independent of it
+    because the cost and the question differ: schema validation is local and free,
+    while this loads each referenced object's metadata. Pass <code>False</code> to keep
+    validation but skip the requests, or <code>True</code> alongside <code>validate=False</code> to keep
+    the guard that catches an object the task cannot read.</p>
+<p><code>validate</code>, <code>deep_validation</code> and <code>check_schemas</code> are engine options, so they are
+set here or passed to <code>arun</code>. A task's <code>run(...)</code> takes only the task's own parameters.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
             </td>
           </tr>
       </tbody>
@@ -222,7 +245,7 @@ missing parameters are always rejected.</p>
 
     <div class="doc doc-contents ">
 
-        <p>List the compute tasks this organization can run, with their parameter schemas.</p>
+        <p>List the compute tasks this organization can run, with their parameter and result schemas.</p>
 <p>Optional: call it before running a task to fill the discovery cache, so that
 <code>dir(client)</code>, <code>dir(client.&lt;topic&gt;)</code> and <code>help(client.&lt;topic&gt;.&lt;task&gt;.run)</code>
 describe the catalogue straight away. Tasks fetch the catalogue themselves when
@@ -309,12 +332,13 @@ authentication, access and network errors are raised to the caller.</p>
     <span class="n">preview</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">validate</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">deep_validation</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span>
+    <span class="n">check_schemas</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">TaskResult</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Run a task by name and wait for its results.</p>
+        <p>Run a task by name and wait for its hydrated results.</p>
 <p><code>parameters</code> holds the task's parameters exactly as its schema names them, such as
 <code>{"target-face-count": 1000}</code>, so a dictionary built from the published schema can
 be passed as is. Topic and task names may be spelled as the platform publishes them
@@ -431,6 +455,23 @@ Only consulted when validation is enabled.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>check_schemas</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Override the client's supported-schema setting for this call.
+Falls back to <code>validate</code> when neither is set.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -446,11 +487,11 @@ Only consulted when validation is enabled.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="dict">dict</span></code>
+                  <code><a class="autorefs autorefs-internal" title="evo.compute.outputs.TaskResult" href="TaskResult.html#evo.compute.outputs.TaskResult">TaskResult</a></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The results of the finished job.</p>
+                <p>The hydrated results of the finished job.</p>
               </div>
             </td>
           </tr>
@@ -483,7 +524,7 @@ Only consulted when validation is enabled.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If the parameters do not match the task's schema.</p>
+                <p>If the parameters or referenced objects fail validation.</p>
               </div>
             </td>
           </tr>
