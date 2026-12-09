@@ -99,24 +99,29 @@ client = ComputeClient(manager)
 # Optional: fetch the catalogue up front, so dir(client) and help(...) can describe every task
 tasks = await client.fetch_catalogue()
 
-# Run any advertised task through the dynamic namespace
+# Run any advertised task using typed objects, attributes, and SDK models
 result = await client.geostatistics.declustering.run(
-    source=...,
-    grid=...,
-    target=...,
-    neighborhood=...,
+    source=pointset,
+    grid=block_model,
+    target=pointset.attributes[&quot;IDW declus&quot;],
+    neighborhood=neighborhood,
     preview=True,
 )
 
-# Or by name, with the parameters keyed exactly as the task's schema names them
+# Results return a TaskResult (a dict subclass with ResultNode loaders)
+updated_pointset = await result.target.load()
+weights_df = await result.target.attribute.to_dataframe()
+
+# Or run it by name, with the parameters keyed exactly as the task's schema names them
 result = await client.arun(
     &quot;geostatistics&quot;,
     &quot;declustering&quot;,
-    {&quot;source&quot;: ..., &quot;grid&quot;: ..., &quot;target&quot;: ..., &quot;neighborhood&quot;: ...},
+    {&quot;source&quot;: pointset, &quot;grid&quot;: block_model, &quot;target&quot;: pointset.attributes[&quot;IDW declus&quot;], &quot;neighborhood&quot;: neighborhood},
     preview=True,
 )
 </code></pre>
-<p>Parameters are checked against the task's published JSON Schema before submission (<code>validate=True</code> by default for required fields and nullability; pass <code>deep_validation=True</code> on <code>ComputeClient</code> or <code>arun(...)</code> for full JSON Schema Draft 2020-12 checks, raising <code>ParameterValidationError</code> on failure). If the published schema is itself invalid, or refers to anything outside itself, <code>TaskSchemaError</code> is raised instead; the SDK never fetches a <code>$ref</code> from the network. <code>validate</code> and <code>deep_validation</code> are engine options, so they are set on <code>ComputeClient</code> or passed to <code>arun(...)</code>, not to a task's <code>run(...)</code>.</p>
+<p><code>ReferenceResolver</code> automatically converts typed geoscience objects, attributes, file handles, and target attribute slots into the wire references each task's schema declares (and verifies <code>supported_schemas</code> unless <code>check_schemas=False</code>). Parameters are validated before submission (<code>validate=True</code> by default; <code>deep_validation=True</code> for full JSON Schema Draft 2020-12 checks, raising <code>ParameterValidationError</code> on failure; <code>TaskSchemaError</code> if the published schema is itself invalid or refers outside itself, since the SDK never fetches a <code>$ref</code> from the network), and output references hydrate into <code>TaskResult</code> / <code>ResultNode</code> objects supporting <code>.load()</code> and <code>.to_dataframe()</code>. Objects of a family <code>evo.objects.typed</code> has no class for yet (such as an experimental variogram) load as a <code>DownloadedObject</code>, whose tables are read with <code>download_dataframe()</code>.</p>
+<p><code>validate</code> and <code>deep_validation</code> are engine options, so they are set on <code>ComputeClient</code> or passed to <code>arun(...)</code>, not to a task's <code>run(...)</code>.</p>
 <h2 id="running-typed-geostatistics-tasks">Running Typed Geostatistics Tasks</h2>
 <p>The <code>run()</code> function executes typed task parameter models — either a single task or multiple tasks concurrently.</p>
 <h3 id="single-task">Single task</h3>
