@@ -45,16 +45,6 @@ Fix branches are overwritten on each run. Fix a conflict by opening a separate P
 
 Run it manually via *Actions → Dependabot Triage → Run workflow*; tick `dry_run` to run `uv` and only write the report to the job summary.
 
-## Required settings and permissions
-
-1. **Settings → Advanced Security**: enable *Dependency graph*, *Dependabot alerts* and *Dependabot security updates*.
-2. **GitHub App.** Create an App (or reuse an org App) installed on this repository with
-   *Contents: write*, *Pull requests: write*, *Issues: write*, *Dependabot alerts: read* and *Metadata: read*.
-   Add the repository secrets `DEPENDABOT_TRIAGE_APP_ID` and `DEPENDABOT_TRIAGE_APP_PRIVATE_KEY`.
-   An App token is used instead of `GITHUB_TOKEN` because `GITHUB_TOKEN` cannot read alerts and PRs it opens do not trigger CI.
-   If branch rulesets restrict branch creation, allow the App to create `dependabot-triage/*`.
-3. Branch rulesets stay as they are; fix PRs go through the normal required reviews and checks.
-
 ## Exceptions process
 
 - **Alert does not apply / cannot be fixed:** dismiss it in *Security → Dependabot* with a reason
@@ -62,19 +52,3 @@ Run it manually via *Actions → Dependabot Triage → Run workflow*; tick `dry_
 - **Unwanted version updates:** add an `ignore:` entry for the dependency in `.github/dependabot.yml` with a comment explaining why.
   Never ignore security updates broadly.
 - **Failing or major-bump PRs:** fix manually in a separate PR through normal review; close the original if superseded.
-
-## Onboarding another repository
-
-1. Copy the workflow and script and adapt `.github/dependabot.yml` to the repo's manifests.
-2. Edit only the `if: github.repository == ...` guard in the workflow and the config constants (and `PROJECTS`) at the top of the script.
-3. Ensure the labels used exist (`dependencies`, `ignore-for-release`); `dependabot-triage` and `needs-manual-fix` are auto-created.
-4. Enable the settings above and add the App secrets.
-5. Merge via a normal PR, run with `dry_run`, then once for real and confirm the PR/issue appear.
-
-## Validation notes (pilot)
-
-- The script was run in dry-run mode locally with a mocked GitHub API and real `uv`:
-  an incompatible patched version produced the `conflict` result (constraint added, lockfile untouched, run marked failed);
-  a resolvable version produced `lockfile updated`.
-- PR, branch, label and issue API calls could only be reviewed, not exercised, without a live run with the App installed.
-- The workflow is not active until merged to the default branch.
