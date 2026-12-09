@@ -95,8 +95,9 @@ underscores, such as <code>client.geostatistics.normal_score</code>) and call
 <code>await client.&lt;topic&gt;.&lt;task&gt;.run(...)</code> to submit it and wait for its results.
 <code>arun</code> does the same for topic and task names held as strings, with the parameters
 in a dictionary keyed by the names in the task's schema. <code>fetch_catalogue</code> lists the
-available tasks and their parameter schemas. Calling it first also lets <code>dir(client)</code>
-and <code>help(client.&lt;topic&gt;.&lt;task&gt;.run)</code> describe the tasks before any of them has run.</p>
+available tasks and their parameter and result schemas. Calling it first also lets
+<code>dir(client)</code> and <code>help(client.&lt;topic&gt;.&lt;task&gt;.run)</code> describe the tasks before any of
+them has run.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -190,13 +191,35 @@ Defaults to <code>False</code>. Only consulted when <code>validate</code> is <co
             <td>
               <div class="doc-md-description">
                 <p>Check that each referenced geoscience object is of a schema the
-    task declares support for. Defaults to following <code>validate</code>. Independent of it
-    because the cost and the question differ: schema validation is local and free,
-    while this loads each referenced object's metadata. Pass <code>False</code> to keep
-    validation but skip the requests, or <code>True</code> alongside <code>validate=False</code> to keep
-    the guard that catches an object the task cannot read.</p>
-<p><code>validate</code>, <code>deep_validation</code> and <code>check_schemas</code> are engine options, so they are
-set here or passed to <code>arun</code>. A task's <code>run(...)</code> takes only the task's own parameters.</p>
+task declares support for. Defaults to following <code>validate</code>. Independent of it
+because the cost and the question differ: schema validation is local and free,
+while this loads each referenced object's metadata. Pass <code>False</code> to keep
+validation but skip the requests, or <code>True</code> alongside <code>validate=False</code> to keep
+the guard that catches an object the task cannot read.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>fb</code>
+            </td>
+            <td>
+                  <code><span title="evo.common.interfaces.IFeedback">IFeedback</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Feedback used while waiting for any job submitted by this client.
+    Set it here so engine options do not occupy task parameter names in the namespace.
+    <code>TaskJob.results</code> can override it for one wait. By default, each wait uses the same
+    feedback as <code>tasks.run</code>: a progress bar labelled with the task in a notebook that
+    has run <code>%load_ext evo.widgets</code>, and nothing elsewhere. Pass <code>NoFeedback</code> to
+    turn it off.</p>
+<p><code>validate</code>, <code>deep_validation</code>, <code>check_schemas</code> and <code>fb</code> are engine options, so they
+are set here (or, for the validation options, passed to <code>arun</code> or <code>asubmit</code>). A task's
+<code>run(...)</code> and <code>submit(...)</code> take only the task's own parameters.</p>
               </div>
             </td>
             <td>
@@ -366,7 +389,8 @@ authentication, access and network errors are raised to the caller.</p>
 <code>{"target-face-count": 1000}</code>, so a dictionary built from the published schema can
 be passed as is. Topic and task names may be spelled as the platform publishes them
 or with underscores. Custom tasks return their native result; other tasks return
-<code>TaskResult</code>.</p>
+<code>TaskResult</code>. Feedback comes from the client; for one call, use <code>asubmit</code> and pass
+<code>fb</code> to <code>job.results</code>.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -565,6 +589,42 @@ parameters could not be checked against it.</p>
           </tr>
       </tbody>
     </table>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="evo.compute.engine.ComputeClient.asubmit" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">asubmit</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">asubmit</span><span class="p">(</span>
+    <span class="n">topic</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">task</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">parameters</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">preview</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">validate</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">deep_validation</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">check_schemas</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">TaskJob</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Submit by name, using the same custom runner as attribute-based submission.</p>
+<p><code>parameters</code>, <code>preview</code> and the validation options have the same meaning as on
+<code>arun</code>. The accepted job carries its result converter and client feedback for the
+caller's eventual wait.</p>
 
 
     </div>
