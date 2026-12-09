@@ -29,11 +29,14 @@ jobs:
         run: ./scripts/install-uv.sh
 
       - name: Sync Python dependencies with uv
-        run: uv sync --group dev
+        run: uv sync --group dev --frozen
 
       - name: Build MkDocs documentation
         run: |
-          uv run mkdocs build --config-file mkdocs/mkdocs.yml --site-dir site
+          uv run --frozen mkdocs build --config-file mkdocs/mkdocs.yml --site-dir site
+
+      - name: Include new generated pages in the documentation diff
+        run: git add --intent-to-add mkdocs
 
       - name: Include new generated pages in the documentation diff
         run: git add --intent-to-add mkdocs
@@ -55,4 +58,4 @@ jobs:
             const commitMessage = 'Update to MkDocs documentation';
             const script = require('${{ github.workspace }}/.github/scripts/create-verified-commit.js');
             const [owner, repo] = process.env.GITHUB_REPOSITORY.split('/');
-            await script({ github, context: { ...context, commitMessage, repo: { owner, repo } } });
+            await script({ github, context: { ...context, commitMessage, paths: ['mkdocs'], repo: { owner, repo } } });

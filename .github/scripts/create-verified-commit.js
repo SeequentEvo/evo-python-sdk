@@ -7,7 +7,13 @@ module.exports = async ({ github, context }) => {
 
     const { owner, repo } = context.repo;
 
-    const commitSha = await createVerifiedCommit({ github, owner, repo, commitMessage: context.commitMessage });
+    const commitSha = await createVerifiedCommit({
+        github,
+        owner,
+        repo,
+        commitMessage: context.commitMessage,
+        paths: context.paths,
+    });
 
     if (!commitSha) {
       return;
