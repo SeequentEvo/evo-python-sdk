@@ -38,6 +38,8 @@ result = await client.arun(
 )
 ```
 
+Parameters are checked against the task's published JSON Schema before submission (`validate=True` by default for required fields and nullability; pass `deep_validation=True` on `ComputeClient` or `arun(...)` for full JSON Schema Draft 2020-12 checks, raising `ParameterValidationError` on failure). If the published schema is itself invalid, or refers to anything outside itself, `TaskSchemaError` is raised instead; the SDK never fetches a `$ref` from the network. `validate` and `deep_validation` are engine options, so they are set on `ComputeClient` or passed to `arun(...)`, not to a task's `run(...)`.
+
 ## Running Typed Geostatistics Tasks
 
 The `run()` function executes typed task parameter models — either a single task or multiple tasks concurrently.

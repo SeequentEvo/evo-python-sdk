@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import inspect
 import keyword
+from collections.abc import Iterable
 from typing import Any, Literal, Optional, Union
 from uuid import UUID
 
@@ -44,6 +45,8 @@ from evo.common import APIConnector, IContext
 from .client import JobClient
 from .discovery import DEFAULT_CACHE_TTL_SECONDS, DiscoveryClient
 from .endpoints.models import TaskResource
+from .exceptions import ParameterValidationError
+from .validation import validate_parameters
 
 __all__ = [
     "ComputeClient",
@@ -142,7 +145,7 @@ def _signature_from_schema(spec: TaskResource) -> inspect.Signature:
 
 
 def _check_parameter_names_against_schema(spec: TaskResource, parameters: dict[str, Any], label: str) -> None:
-    """Raise ``TypeError`` if a required schema parameter is missing or a parameter is not in the schema.
+    """Raise ``ParameterValidationError`` if a required parameter is missing or a parameter is not in the schema.
 
     For parameters keyed by the schema's own names: ``arun``'s dictionary, and ``run``'s
     ``**parameters`` fallback. ``signature.bind`` does the same for ``run``'s keyword arguments.
@@ -151,11 +154,32 @@ def _check_parameter_names_against_schema(spec: TaskResource, parameters: dict[s
     properties: dict[str, Any] = schema.get("properties", {})
     for name in schema.get("required", []):
         if name not in parameters:
-            raise TypeError(f"{label}.run(): missing required parameter {name!r}")
+            detail = f"missing required parameter {name!r}"
+            raise ParameterValidationError(f"{label}.run(): {detail}", task=label, errors=[detail])
     for name in parameters:
         if name not in properties:
-            hint = ". preview is not a task parameter: pass it to client.arun(...)" if name == "preview" else ""
-            raise TypeError(f"{label}.run(): unexpected parameter {name!r}{hint}")
+            detail = f"unexpected parameter {name!r}{_engine_option_hint([name])}"
+            raise ParameterValidationError(f"{label}.run(): {detail}", task=label, errors=[detail])
+
+
+# Options of ``ComputeClient`` and ``arun``. A task's ``run`` takes only task parameters, so
+# these would otherwise be read as (unknown) task parameters.
+_ENGINE_OPTIONS = ("validate", "deep_validation")
+
+
+def _engine_option_hint(unexpected: Iterable[str]) -> str:
+    """Explain where an engine option goes when it was passed as a task parameter, else ``""``."""
+    unexpected = set(unexpected)
+    hint = ""
+    if names := [name for name in _ENGINE_OPTIONS if name in unexpected]:
+        hint += (
+            f". {' and '.join(names)} is an engine option, not a task parameter: set it on ComputeClient(...) "
+            f"or pass it to client.arun(...)"
+        )
+    if "preview" in unexpected:
+        # Only reachable through ``arun``'s dictionary: ``run`` takes ``preview`` itself.
+        hint += ". preview is not a task parameter: pass it to client.arun(...)"
+    return hint
 
 
 def _task_label(spec: TaskResource) -> str:
@@ -176,12 +200,31 @@ class ComputeClient:
 
     :param context: An authenticated Evo context.
     :param cache_ttl_seconds: How long a discovered task catalogue is cached.
+    :param validate: Check the parameters against the task's JSON Schema before submitting
+        (required-field presence). Defaults to ``True``. ``False`` turns off deep validation
+        too, whatever ``deep_validation`` says. It does *not* make the call unchecked: the
+        parameters are still checked against the task's parameter names, so unknown or
+        missing parameters are always rejected.
+    :param deep_validation: Additionally run full JSON Schema Draft 2020-12 validation.
+        Defaults to ``False``. Only consulted when ``validate`` is ``True``.
+
+    ``validate`` and ``deep_validation`` are engine options, so they are set here or passed to
+    ``arun``. A task's ``run(...)`` takes only the task's own parameters.
     """
 
-    def __init__(self, context: IContext, *, cache_ttl_seconds: float = DEFAULT_CACHE_TTL_SECONDS) -> None:
+    def __init__(
+        self,
+        context: IContext,
+        *,
+        cache_ttl_seconds: float = DEFAULT_CACHE_TTL_SECONDS,
+        validate: bool = True,
+        deep_validation: bool = False,
+    ) -> None:
         self._org_id: UUID = context.get_org_id()
         self._connector: APIConnector = context.get_connector()
         self._discovery = DiscoveryClient(self._connector, self._org_id, cache_ttl_seconds=cache_ttl_seconds)
+        self._validate = validate
+        self._deep_validation = deep_validation
 
     # -- dynamic namespace ------------------------------------------------- #
 
@@ -229,7 +272,16 @@ class ComputeClient:
 
     # -- execution --------------------------------------------------------- #
 
-    async def arun(self, topic: str, task: str, parameters: dict[str, Any], *, preview: bool = False) -> dict:
+    async def arun(
+        self,
+        topic: str,
+        task: str,
+        parameters: dict[str, Any],
+        *,
+        preview: bool = False,
+        validate: bool | None = None,
+        deep_validation: bool | None = None,
+    ) -> dict:
         """Run a task by name and wait for its results.
 
         ``parameters`` holds the task's parameters exactly as its schema names them, such as
@@ -241,15 +293,24 @@ class ComputeClient:
         :param task: The task name.
         :param parameters: The task parameters, keyed by the names in the task's schema.
         :param preview: Opt in to running a preview task. Defaults to ``False``.
+        :param validate: Override the client's schema-validation setting for this call.
+            ``False`` skips deep validation too, but never the check that rejects unknown
+            or missing parameters.
+        :param deep_validation: Override the client's deep-validation setting for this call.
+            Only consulted when validation is enabled.
 
         :return: The results of the finished job.
 
         :raises AttributeError: If the topic does not advertise the task.
-        :raises TypeError: If a required parameter is missing or a parameter is not in the task's schema.
+        :raises ParameterValidationError: If the parameters do not match the task's schema.
+        :raises TaskSchemaError: If the task's published schema is itself invalid, so the
+            parameters could not be checked against it.
         """
         spec = await self._resolve_spec(topic, task)
         _check_parameter_names_against_schema(spec, parameters, _task_label(spec))
-        return await self._submit_and_wait(spec, dict(parameters), preview=preview)
+        return await self._submit_and_wait(
+            spec, dict(parameters), preview=preview, validate=validate, deep_validation=deep_validation
+        )
 
     async def _run_with_python_names(self, topic: str, task: str, arguments: dict[str, Any]) -> dict:
         """Run a task with ``client.<topic>.<task>.run(...)``'s keyword arguments.
@@ -266,7 +327,8 @@ class ComputeClient:
             # ``bind`` doesn't say which task was called, so name it as Python does for a
             # regular function. The original error adds nothing beyond its message, which
             # is kept, so its traceback is not chained.
-            raise TypeError(f"{label}.run(): {error}") from None
+            detail = f"{error}{_engine_option_hint(set(arguments) - set(signature.parameters))}"
+            raise ParameterValidationError(f"{label}.run(): {detail}", task=label, errors=[detail]) from None
 
         # Forward only what the caller actually passed, so unset optionals fall back to the
         # platform's own defaults while an explicit ``None`` is still sent.
@@ -285,8 +347,24 @@ class ComputeClient:
             _check_parameter_names_against_schema(spec, schema_parameters, label)
         return await self._submit_and_wait(spec, schema_parameters, preview=preview)
 
-    async def _submit_and_wait(self, spec: TaskResource, parameters: dict[str, Any], *, preview: bool) -> dict:
-        """Submit parameters keyed by the schema's names and wait for the results."""
+    async def _submit_and_wait(
+        self,
+        spec: TaskResource,
+        parameters: dict[str, Any],
+        *,
+        preview: bool,
+        validate: bool | None = None,
+        deep_validation: bool | None = None,
+    ) -> dict:
+        """Validate parameters keyed by the schema's names, submit them and wait for the results."""
+        if validate is None:
+            validate = self._validate
+        if deep_validation is None:
+            deep_validation = self._deep_validation
+        # ``validate`` is the master switch; deep validation only runs underneath it.
+        if validate:
+            validate_parameters(spec, parameters, deep=deep_validation, task_label=_task_label(spec))
+
         job: JobClient[dict] = await JobClient.submit(
             connector=self._connector,
             org_id=self._org_id,
