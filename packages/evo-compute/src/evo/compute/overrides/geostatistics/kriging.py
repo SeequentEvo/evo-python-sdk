@@ -32,8 +32,9 @@ What the override adds, and nothing more:
   ``target_name``, ``attribute_name``, ``schema``, ``get_target_object()``,
   ``to_dataframe()`` -- in place of the generic ``TaskResult``.
 
-Attribute-based calls and ``ComputeClient.arun`` both use this
-runner. The shared engine still discovers, validates, resolves and submits the job.
+Attribute-based calls, ``ComputeClient.arun`` and
+``ComputeClient.asubmit`` all use this runner.
+The shared engine still discovers, validates, resolves and submits the job.
 """
 
 from __future__ import annotations
@@ -49,6 +50,8 @@ from evo.objects.typed.base import BaseObject
 from pydantic import AliasChoices, BaseModel, ValidationError
 
 from ...exceptions import ParameterValidationError
+from ...jobs import TaskJob
+from ...outputs import TaskResult
 from ...resolution import _as_uuid
 from ...tasks.common import Filter, Source, Target
 from ...tasks.common.source_target import AnyTypedAttribute, UpdateAttribute
@@ -70,7 +73,7 @@ __all__ = [
     "KrigingOverride",
 ]
 
-# The published catalogue uses the British spelling for this parameter.
+# The published catalogue uses the British spelling; the SDK keeps the current public name.
 PARAMETER_ALIASES = {"block_discretisation": "block_discretization"}
 
 # What each reference parameter takes. The model fields are annotated with their *validated*
@@ -226,7 +229,7 @@ def _same_object(left: str, right: str) -> bool:
 
 
 class KrigingOverride:
-    """The override's stand-in for the generic task proxy: same ``run(...)``, typed by hand."""
+    """The typed ``run(...)`` and ``submit(...)`` surface for Kriging."""
 
     params_type = KrigingParameters
 
@@ -251,6 +254,10 @@ class KrigingOverride:
     ) -> KrigingResult:
         """Estimate an attribute on a target object by kriging from a source attribute.
 
+        Progress feedback is not a ``run`` argument, so it never clashes with a task parameter.
+        A notebook that has run ``%load_ext evo.widgets`` shows a progress bar while it waits.
+        Change it with ``ComputeClient(context, fb=...)``, or call ``submit`` and pass it to ``job.results(fb=...)``.
+
         :param source: The object and attribute holding the known values, or the typed
             attribute itself.
         :param target: Where to write the estimate -- a ``Target``,
@@ -270,7 +277,7 @@ class KrigingOverride:
         :raises ParameterValidationError: If the parameters are inconsistent in a way the
             task schema cannot describe, or fail the engine's own checks.
         """
-        return await self._run_arguments(
+        job = await self._submit_arguments(
             dict(
                 source=source,
                 target=target,
@@ -282,7 +289,44 @@ class KrigingOverride:
                 block_discretization=block_discretization,
                 diagnostics=diagnostics,
                 preview=preview,
-            )
+            ),
+            "run",
+        )
+        return await job.results()
+
+    async def submit(
+        self,
+        *,
+        source: _SourceInput,
+        target: _TargetInput,
+        variogram: _ObjectInput,
+        neighborhood: SearchNeighborhood,
+        kriging_method: SimpleKriging | OrdinaryKriging | None = None,
+        source_filter: Filter | None = None,
+        target_filter: Filter | None = None,
+        block_discretization: BlockDiscretization | None = None,
+        diagnostics: KrigingDiagnostics | None = None,
+        preview: bool = False,
+    ) -> TaskJob[KrigingResult]:
+        """Submit with the same arguments and checks as ``run``, without waiting.
+
+        ``await job.results()`` returns ``KrigingResult``, including its object and
+        dataframe helpers. Preview requires an explicit ``preview=True``.
+        """
+        return await self._submit_arguments(
+            dict(
+                source=source,
+                target=target,
+                variogram=variogram,
+                neighborhood=neighborhood,
+                kriging_method=kriging_method if kriging_method is not None else OrdinaryKriging(),
+                source_filter=source_filter,
+                target_filter=target_filter,
+                block_discretization=block_discretization,
+                diagnostics=diagnostics,
+                preview=preview,
+            ),
+            "submit",
         )
 
     def _expand_uuid_handles(
@@ -317,7 +361,7 @@ class KrigingOverride:
             updated["target"] = target_copy
         return updated, raw_target_attr
 
-    def _prepare_parameters(self, supplied: dict[str, Any]) -> dict[str, Any]:
+    def _prepare_parameters(self, supplied: dict[str, Any], operation: str) -> dict[str, Any]:
         parameters = dict(supplied)
         preview = parameters.pop("preview", False)
         label = f"{self._topic}.{self._task.replace('-', '_')}"
@@ -325,13 +369,13 @@ class KrigingOverride:
             if wire_name in parameters:
                 if argument in parameters:
                     message = f"{argument} was supplied both as {argument} and {wire_name}"
-                    raise ParameterValidationError(f"{label}.run(): {message}", task=label, errors=[message])
+                    raise ParameterValidationError(f"{label}.{operation}(): {message}", task=label, errors=[message])
                 parameters[argument] = parameters.pop(wire_name)
         for argument, (name, field) in _FOLDED_ARGUMENTS.items():
             if isinstance(frame := parameters.get(name), dict) and field in frame:
                 if parameters.get(argument) is not None:
                     message = f"{argument} was supplied both directly and inside {name}"
-                    raise ParameterValidationError(f"{label}.run(): {message}", task=label, errors=[message])
+                    raise ParameterValidationError(f"{label}.{operation}(): {message}", task=label, errors=[message])
                 frame = dict(frame)
                 parameters[argument] = frame.pop(field)
                 parameters[name] = frame
@@ -341,8 +385,8 @@ class KrigingOverride:
         try:
             signature.bind(**parameters)
         except TypeError as error:
-            raise ParameterValidationError(f"{label}.run(): {error}", task=label, errors=[str(error)]) from None
-        expanded, raw_target_attr = self._expand_uuid_handles(parameters, label)
+            raise ParameterValidationError(f"{label}.{operation}(): {error}", task=label, errors=[str(error)]) from None
+        expanded, raw_target_attr = self._expand_uuid_handles(parameters, label, operation)
         validated = _clean_known_fields(expanded)
         try:
             model = KrigingParameters.model_validate(validated)
@@ -352,11 +396,11 @@ class KrigingOverride:
                 for item in error.errors()
             ]
             raise ParameterValidationError(
-                f"{label}.run(): " + "; ".join(details),
+                f"{label}.{operation}(): " + "; ".join(details),
                 task=label,
                 errors=details,
             ) from None
-        self._check_parameters(model, raw_target_attr=raw_target_attr)
+        self._check_parameters(model, operation, raw_target_attr=raw_target_attr)
         payload = model.model_dump(mode="json", by_alias=True, exclude_none=True)
         if raw_target_attr is not None:
             payload["target"]["attribute"] = raw_target_attr
@@ -367,42 +411,25 @@ class KrigingOverride:
         payload["preview"] = preview
         return payload
 
-    def _reject_run_arguments(self, parameters: dict[str, Any]) -> None:
+    def _reject_run_arguments(self, parameters: dict[str, Any], operation: str) -> None:
         """Reject names a dictionary keyed by the task schema's names cannot have.
 
-        ``client.arun`` takes the names the published schema uses, the same for every task.
-        The schema carries filters and diagnostics inside ``source`` and ``target``, so
-        ``run``'s ``source_filter``, ``target_filter`` and ``diagnostics`` are not among them,
-        and ``preview`` is a keyword argument of ``arun``.
+        ``client.arun`` and ``client.asubmit`` take the names the published schema uses, the
+        same for every task. The schema carries filters and diagnostics inside ``source`` and
+        ``target``, so ``run``'s ``source_filter``, ``target_filter`` and ``diagnostics`` are
+        not among them, and ``preview`` is a keyword argument of ``arun`` and ``asubmit``.
         """
         label = f"{self._topic}.{self._task.replace('-', '_')}"
+        by_name = "client.asubmit(...)" if operation == "submit" else "client.arun(...)"
         for name in parameters:
             if name in _FOLDED_ARGUMENTS:
                 frame, field = _FOLDED_ARGUMENTS[name]
                 detail = f"unexpected parameter {name!r}: the task's schema takes it as {frame}.{field}"
             elif name == "preview":
-                detail = "unexpected parameter 'preview'. preview is not a task parameter: pass it to client.arun(...)"
+                detail = f"unexpected parameter 'preview'. preview is not a task parameter: pass it to {by_name}"
             else:
                 continue
-            raise ParameterValidationError(f"{label}.run(): {detail}", task=label, errors=[detail])
-
-    async def _run_arguments(
-        self,
-        arguments: dict[str, Any],
-        *,
-        validate: bool | None = None,
-        deep_validation: bool | None = None,
-        check_schemas: bool | None = None,
-    ) -> KrigingResult:
-        result = await self._client._run_with_python_names(
-            self._topic,
-            self._task,
-            self._prepare_parameters(arguments),
-            validate=validate,
-            deep_validation=deep_validation,
-            check_schemas=check_schemas,
-        )
-        return KrigingResult(self._client.context, KrigingResultModel.model_validate(dict(result)))
+            raise ParameterValidationError(f"{label}.{operation}(): {detail}", task=label, errors=[detail])
 
     async def run_parameters(
         self,
@@ -418,15 +445,62 @@ class KrigingOverride:
         They go through the same preparation and checks as ``run``. Either spelling of
         ``block_discretization`` is accepted, whichever the catalogue publishes.
         """
-        self._reject_run_arguments(parameters)
-        return await self._run_arguments(
+        self._reject_run_arguments(parameters, "run")
+        job = await self._submit_arguments(
             {**parameters, "preview": preview},
+            "run",
+            validate=validate,
+            deep_validation=deep_validation,
+            check_schemas=check_schemas,
+        )
+        return await job.results()
+
+    async def submit_parameters(
+        self,
+        parameters: dict[str, Any],
+        *,
+        preview: bool = False,
+        validate: bool | None = None,
+        deep_validation: bool | None = None,
+        check_schemas: bool | None = None,
+    ) -> TaskJob[KrigingResult]:
+        """Submit parameters keyed by the task schema's names, as ``client.asubmit`` passes them."""
+        self._reject_run_arguments(parameters, "submit")
+        return await self._submit_arguments(
+            {**parameters, "preview": preview},
+            "submit",
             validate=validate,
             deep_validation=deep_validation,
             check_schemas=check_schemas,
         )
 
-    def _check_parameters(self, parameters: KrigingParameters, *, raw_target_attr: str | None = None) -> None:
+    async def _submit_arguments(
+        self,
+        arguments: dict[str, Any],
+        operation: str,
+        *,
+        validate: bool | None = None,
+        deep_validation: bool | None = None,
+        check_schemas: bool | None = None,
+    ) -> TaskJob[KrigingResult]:
+        job = await self._client._submit_with_python_names(
+            self._topic,
+            self._task,
+            self._prepare_parameters(arguments, operation),
+            operation,
+            validate=validate,
+            deep_validation=deep_validation,
+            check_schemas=check_schemas,
+        )
+        return job.map(self.convert_result)
+
+    async def convert_result(self, result: TaskResult) -> KrigingResult:
+        """Restore the native result for submitted and reopened jobs alike."""
+        return KrigingResult(self._client.context, KrigingResultModel.model_validate(dict(result)))
+
+    def _check_parameters(
+        self, parameters: KrigingParameters, operation: str, *, raw_target_attr: str | None = None
+    ) -> None:
         """Reject the two inconsistencies the task's JSON Schema has no way to state."""
         label = f"{self._topic}.{self._task.replace('-', '_')}"
         errors: list[str] = []
@@ -451,7 +525,7 @@ class KrigingOverride:
 
         if errors:
             raise ParameterValidationError(
-                f"{label}.run(): " + "; ".join(errors),
+                f"{label}.{operation}(): " + "; ".join(errors),
                 task=label,
                 errors=errors,
             )
