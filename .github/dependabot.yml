@@ -1,0 +1,76 @@
+version: 2
+
+# Weekly, grouped *version* updates. Security updates are driven by Dependabot
+# alerts and are NOT affected by this file (nothing here ignores them, and
+# `open-pull-requests-limit` does not cap security update PRs).
+# Triage and fix PRs for alerts are handled by .github/workflows/dependabot-triage.yml.
+
+updates:
+  # Root uv workspace (pyproject.toml + uv.lock, all packages/* members)
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "python:uv"
+      - "ignore-for-release"
+    groups:
+      python-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Code samples project (own pyproject.toml + uv.lock)
+  - package-ecosystem: "uv"
+    directory: "/code-samples"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "python:uv"
+      - "ignore-for-release"
+    groups:
+      code-samples-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Sample requirements.txt files
+  - package-ecosystem: "pip"
+    directories:
+      - "/code-samples/workspaces"
+      - "/code-samples/workspaces/bonus/admin-workspace-info"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "ignore-for-release"
+    groups:
+      sample-requirements-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Workflows and local composite actions
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "ignore-for-release"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
