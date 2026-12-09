@@ -22,7 +22,7 @@ from evo.common.test_tools import ORG as TEST_ORG
 from evo.common.test_tools import TestWithConnector
 
 from data import load_test_data
-from evo.compute import ComputeClient
+from evo.compute import ComputeClient, ParameterValidationError
 
 
 class FakeContext:
@@ -145,23 +145,23 @@ class TestComputeClient(TestWithConnector):
     async def test_missing_parameters_are_rejected_when_names_cannot_be_keywords(self) -> None:
         self.catalogue = load_test_data("discovery-tasks-python-naming.json")
         with self.catalogue_response(), self.mock_job_client() as job_client:
-            with self.assertRaisesRegex(TypeError, r"mesh_tools\.export\.run\(\):.*'from'"):
+            with self.assertRaisesRegex(ParameterValidationError, r"mesh_tools\.export\.run\(\):.*'from'"):
                 await self.client.mesh_tools.export.run()
         job_client.submit.assert_not_awaited()
 
     async def test_missing_parameters_are_rejected_when_python_names_overlap(self) -> None:
         self.catalogue = load_test_data("discovery-tasks-python-naming.json")
         with self.catalogue_response(), self.mock_job_client() as job_client:
-            with self.assertRaisesRegex(TypeError, r"mesh_tools\.merge\.run\(\):.*'user-info'"):
+            with self.assertRaisesRegex(ParameterValidationError, r"mesh_tools\.merge\.run\(\):.*'user-info'"):
                 await self.client.arun("mesh-tools", "merge", {"user_info": "b"})
         job_client.submit.assert_not_awaited()
 
     async def test_unexpected_parameters_are_rejected_when_names_cannot_be_keywords(self) -> None:
         self.catalogue = load_test_data("discovery-tasks-python-naming.json")
         with self.catalogue_response(), self.mock_job_client() as job_client:
-            with self.assertRaisesRegex(TypeError, r"mesh_tools\.export\.run\(\):.*'bogus'"):
+            with self.assertRaisesRegex(ParameterValidationError, r"mesh_tools\.export\.run\(\):.*'bogus'"):
                 await self.client.mesh_tools.export.run(**{"from": "mesh-1", "bogus": 1})
-            with self.assertRaisesRegex(TypeError, r"mesh_tools\.merge\.run\(\):.*'bogus'"):
+            with self.assertRaisesRegex(ParameterValidationError, r"mesh_tools\.merge\.run\(\):.*'bogus'"):
                 await self.client.arun("mesh-tools", "merge", {"user-info": "a", "bogus": 1})
         job_client.submit.assert_not_awaited()
 
@@ -185,7 +185,8 @@ class TestComputeClient(TestWithConnector):
         self.catalogue = load_test_data("discovery-tasks-python-naming.json")
         with self.catalogue_response(), self.mock_job_client() as job_client:
             with self.assertRaisesRegex(
-                TypeError, r"mesh_tools\.simplify\.run\(\): missing required parameter 'target-face-count'"
+                ParameterValidationError,
+                r"mesh_tools\.simplify\.run\(\): missing required parameter 'target-face-count'",
             ):
                 await self.client.arun("mesh-tools", "simplify", {"mesh": "mesh-1", "target_face_count": 1000})
         job_client.submit.assert_not_awaited()
@@ -200,7 +201,9 @@ class TestComputeClient(TestWithConnector):
     async def test_arun_rejects_preview_inside_the_parameters(self) -> None:
         """``preview`` is not a task parameter unless the task's schema declares one."""
         with self.catalogue_response(), self.mock_job_client() as job_client:
-            with self.assertRaisesRegex(TypeError, r"unexpected parameter 'preview'\. preview is not a task parameter"):
+            with self.assertRaisesRegex(
+                ParameterValidationError, r"unexpected parameter 'preview'\. preview is not a task parameter"
+            ):
                 await self.client.arun("geostatistics", "declustering", {"source": "obj-1", "preview": True})
         job_client.submit.assert_not_awaited()
 
@@ -291,22 +294,24 @@ class TestComputeClient(TestWithConnector):
                 await self.client.geostatistics.does_not_exist.run()
         self.assertIn("declustering", str(ctx.exception))
 
-    async def test_missing_required_parameter_raises_type_error(self) -> None:
+    async def test_missing_required_parameter_raises_validation_error(self) -> None:
         """A missing required parameter is rejected before submission."""
         with self.catalogue_response(), self.mock_job_client() as job_client:
-            with self.assertRaises(TypeError) as ctx:
+            with self.assertRaises(ParameterValidationError) as ctx:
                 await self.client.geostatistics.declustering.run()
         self.assertIn("source", str(ctx.exception))
         job_client.submit.assert_not_awaited()
 
-    async def test_unexpected_parameter_raises_type_error(self) -> None:
+    async def test_unexpected_parameter_raises_validation_error(self) -> None:
         """An unknown keyword argument is rejected, and the error names the task."""
         with self.catalogue_response(), self.mock_job_client() as job_client:
-            with self.assertRaises(TypeError) as ctx:
+            with self.assertRaises(ParameterValidationError) as ctx:
                 await self.client.geostatistics.declustering.run(source="obj-1", bogus=1)
 
         self.assertIn("geostatistics.declustering.run():", str(ctx.exception))
         self.assertIn("bogus", str(ctx.exception))
+        # Binding failures populate ``errors`` too, so callers never have to parse the message.
+        self.assertEqual(["got an unexpected keyword argument 'bogus'"], ctx.exception.errors)
         job_client.submit.assert_not_awaited()
 
     # -- progressive ergonomics (cache-backed, no forced discovery) -------- #
