@@ -1,0 +1,94 @@
+{
+  "limit": 100,
+  "offset": 0,
+  "total": 4,
+  "count": 4,
+  "results": [
+    {
+      "key": "mesh-tools/simplify",
+      "topic": "mesh-tools",
+      "name": "simplify",
+      "display_name": "Simplify",
+      "version": "0.1.0",
+      "description": "A hyphenated topic and parameter name that map to Python identifiers.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "mesh": {
+            "type": "string"
+          },
+          "target-face-count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mesh",
+          "target-face-count"
+        ]
+      }
+    },
+    {
+      "key": "mesh-tools/export",
+      "topic": "mesh-tools",
+      "name": "export",
+      "display_name": "Export",
+      "version": "0.1.0",
+      "description": "A parameter named after a Python reserved word.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from"
+        ]
+      }
+    },
+    {
+      "key": "mesh-tools/merge",
+      "topic": "mesh-tools",
+      "name": "merge",
+      "display_name": "Merge",
+      "version": "0.1.0",
+      "description": "Two parameter names that map to the same Python identifier.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "user-info": {
+            "type": "string"
+          },
+          "user_info": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user-info"
+        ]
+      }
+    },
+    {
+      "key": "mesh-tools/render",
+      "topic": "mesh-tools",
+      "name": "render",
+      "display_name": "Render",
+      "version": "0.1.0",
+      "description": "A parameter named after run's own preview argument.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "mesh": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mesh"
+        ]
+      }
+    }
+  ]
+}
