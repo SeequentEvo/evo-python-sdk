@@ -1,5 +1,15 @@
 # Changelog
 
+## evo-compute@v0.3.0
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Other Changes
+* Add cross-validation task SDK client by @amirabbas-jalali-bentley in https://github.com/SeequentEvo/evo-python-sdk/pull/413
+
+
+**Full Changelog**: https://github.com/SeequentEvo/evo-python-sdk/compare/evo-blockmodels@v0.11.1...evo-compute@v0.3.0
+
 ## evo-objects@v0.12.1
 <!-- Release notes generated using configuration in .github/release.yml at main -->
 
