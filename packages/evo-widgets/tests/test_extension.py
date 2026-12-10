@@ -93,6 +93,7 @@ class TestTaskResultFormatterRegistration(unittest.TestCase):
             "ConditionalTurningBandsResult": "_turning_bands_result_details",
             "ConSimResult": "_conditional_simulation_result_details",
             "ContinuousDistributionResult": "_distribution_result_details",
+            "CrossValidationResult": "_cross_validation_result_details",
             "DeclusteringResult": "_target_result_details",
             "IDWResult": "_target_result_details",
             "KNNResult": "_target_result_details",

@@ -16,7 +16,9 @@ from __future__ import annotations
 from typing import Any, Literal, Self
 
 from evo.objects.typed.types import Ellipsoid
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AliasChoices, Field, model_validator
+
+from ..common.models import TaskInputModel
 
 __all__ = [
     "SearchNeighborhood",
@@ -33,10 +35,8 @@ _EXTENDED_OPTIONAL_LIMIT_FIELDS: tuple[str, ...] = (
 )
 
 
-class _SearchNeighborhoodBase(BaseModel):
+class _SearchNeighborhoodBase(TaskInputModel):
     """Shared spatial ellipsoid and sample count bounds for geostatistics neighborhoods."""
-
-    model_config = ConfigDict(extra="forbid")
 
     ellipsoid: Ellipsoid
     """The ellipsoid defining the spatial extent to search for samples."""
