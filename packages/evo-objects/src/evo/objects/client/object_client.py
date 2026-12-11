@@ -27,7 +27,7 @@ from evo.common.utils import NoFeedback, split_feedback
 from ..data import ObjectMetadata, ObjectReference, ObjectSchema
 from ..endpoints import ObjectsApi, models
 from ..io import ObjectDataDownload
-from . import parse
+from . import _preview, parse
 
 try:
     import pyarrow as pa
@@ -89,6 +89,8 @@ class DownloadedObject(IContext):
         urls_by_name: dict[str, str],
         connector: APIConnector,
         cache: ICache | None = None,
+        *,
+        preview_flags: Sequence[str] = (),
     ) -> None:
         """
         :param object_: The raw geoscience object model.
@@ -96,12 +98,14 @@ class DownloadedObject(IContext):
         :param urls_by_name: A mapping of data names to their initial download URLs.
         :param connector: The API connector to use for downloading data.
         :param cache: An optional cache to use for data downloads.
+        :param preview_flags: API preview flags to send when updating the document.
         """
         self._object = object_
         self._metadata = metadata
         self._urls_by_name = urls_by_name
         self._connector = connector
         self._cache = cache
+        self._preview_flags = _preview.normalize_flags(preview_flags)
 
     @staticmethod
     async def from_reference(
@@ -110,6 +114,8 @@ class DownloadedObject(IContext):
         cache: ICache | None = None,
         request_timeout: int | float | tuple[int | float, int | float] | None = None,
         deleted: bool = False,
+        *,
+        preview_flags: Sequence[str] = (),
     ) -> DownloadedObject:
         """Download a geoscience object from the service, given an object reference.
 
@@ -120,6 +126,7 @@ class DownloadedObject(IContext):
         :param request_timeout: An optional timeout to use for API requests. See evo.common.APIConnector for details.
         :param deleted: When true, deleted objects can also be downloaded, including objects in deleted folders.
             Active objects are still returned. Only supported for references by object ID.
+        :param preview_flags: API preview flags for subsequent document updates, not for the download.
 
         :raises ValueError: If the reference is invalid, if the connector base URL does not match the reference hub
             URL, or if `deleted` is true for a reference by object path.
@@ -163,18 +170,22 @@ class DownloadedObject(IContext):
             urls_by_name=urls_by_name,
             connector=connector,
             cache=cache,
+            preview_flags=preview_flags,
         )
 
     @staticmethod
     async def from_context(
         context: IContext,
         reference: ObjectReference | str,
+        *,
+        preview_flags: Sequence[str] = (),
     ) -> DownloadedObject:
         """Download a geoscience object from the service using a context.
 
         :param context: The context providing the connector and cache.
         :param reference: The reference to the object to download, or a URL as a string that can be parsed into
             a reference.
+        :param preview_flags: API preview flags for subsequent document updates, not for the download.
 
         :raises ValueError: If the reference is invalid, or if the connector base URL does not match the reference hub URL.
         """
@@ -182,6 +193,7 @@ class DownloadedObject(IContext):
             connector=context.get_connector(),
             reference=reference,
             cache=context.get_cache(),
+            preview_flags=preview_flags,
         )
 
     @property
@@ -297,6 +309,7 @@ class DownloadedObject(IContext):
             update_geoscience_object=model,
             request_timeout=request_timeout,
             if_match=self.metadata.version_id if check_for_conflict else None,
+            additional_headers=_preview.write_headers(self._preview_flags),
         )
         metadata = parse.object_metadata(response, self.metadata.environment)
         urls_by_name = {getattr(link, "name", link.id): link.download_url for link in response.links.data}
@@ -306,6 +319,7 @@ class DownloadedObject(IContext):
             urls_by_name=urls_by_name,
             connector=self._connector,
             cache=self._cache,
+            preview_flags=self._preview_flags,
         )
 
     if _LOADER_AVAILABLE:

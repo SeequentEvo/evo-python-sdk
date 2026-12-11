@@ -80,6 +80,20 @@ You can also get a list of all objects. Internally, this recursively calls the `
 
 Check out the other methods on the `ObjectAPIClient` for more details on how to upload and download objects, or get object versions.
 
+### Opt in to a document-write preview
+
+Pass the flag name supplied by the Geoscience Object API when constructing a client. Clients do not opt in by default,
+so a preview client can share a connector with a client that uses the default behavior.
+
+```python
+preview_client = ObjectAPIClient(environment, connector, preview_flags=("example-preview",))
+await preview_client.create_geoscience_object("examples/sample.json", document)
+```
+
+The client sends `API-Preview` when creating, updating, or moving an object by submitting its document.
+Objects downloaded with this client retain the flags for subsequent `DownloadedObject.update()` calls, including
+version-checked updates. Reads, metadata-only changes, and referenced data transfers are unaffected.
+
 ### Typed downhole collections
 
 `DownholeCollection` provides a DataFrame-based API for creating and reading downhole objects. A collection can contain
