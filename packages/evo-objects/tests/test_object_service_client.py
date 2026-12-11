@@ -528,7 +528,8 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
             content=json.dumps(put_data_response),
             headers={"Content-Type": "application/json"},
         ):
-            (upload,) = [upload async for upload in self.object_client.prepare_data_upload([expected_name])]
+            preview_client = ObjectAPIClient(self.environment, self.connector, preview_flags=("example-preview",))
+            (upload,) = [upload async for upload in preview_client.prepare_data_upload([expected_name])]
 
         self.assertIsInstance(upload, ObjectDataUpload)
         self.assertEqual(expected_name, upload.name)
@@ -826,7 +827,8 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         for value in (1, 500):
             self.assertEqual(adapter.validate_json(json.dumps(value)), value)
 
-    async def test_create_geoscience_object(self) -> None:
+    @parameterized.expand([("default", ()), ("preview", ("example-preview",))])
+    async def test_create_geoscience_object(self, _label: str, flags: tuple[str, ...]) -> None:
         get_object_response = load_test_data("get_object.json")
         new_pointset = {
             "name": "Sample pointset",
@@ -847,12 +849,14 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         new_pointset_without_uuid = new_pointset.copy()
         with self.transport.set_http_response(status_code=201, content=json.dumps(get_object_response)):
             expected_object_path = "A/m.json"
-            new_object_metadata = await self.object_client.create_geoscience_object(expected_object_path, new_pointset)
+            client = ObjectAPIClient(self.environment, self.connector, preview_flags=flags)
+            new_object_metadata = await client.create_geoscience_object(expected_object_path, new_pointset)
 
         self.assert_request_made(
             method=RequestMethod.POST,
             path=f"{self.base_path}/objects/path/{expected_object_path}",
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            headers={"Content-Type": "application/json", "Accept": "application/json"}
+            | ({"API-Preview": "example-preview"} if flags else {}),
             body=new_pointset_without_uuid,
         )
         expected_uuid = UUID(int=2)
@@ -938,7 +942,8 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
             await self.object_client.create_geoscience_object("A/m.json", existing_pointset)
         self.transport.assert_no_requests()
 
-    async def test_move_geoscience_object(self) -> None:
+    @parameterized.expand([("default", ()), ("preview", ("example-preview",))])
+    async def test_move_geoscience_object(self, _label: str, flags: tuple[str, ...]) -> None:
         get_object_response = load_test_data("get_object.json")
         existing_uuid = UUID(int=2)
         existing_pointset = {
@@ -967,14 +972,14 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
 
         with self.transport.set_http_response(status_code=201, content=json.dumps(get_object_response)):
             expected_object_path = "A/m.json"
-            new_object_metadata = await self.object_client.move_geoscience_object(
-                expected_object_path, existing_pointset
-            )
+            client = ObjectAPIClient(self.environment, self.connector, preview_flags=flags)
+            new_object_metadata = await client.move_geoscience_object(expected_object_path, existing_pointset)
 
         self.assert_request_made(
             method=RequestMethod.POST,
             path=f"{self.base_path}/objects/path/{expected_object_path}",
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            headers={"Content-Type": "application/json", "Accept": "application/json"}
+            | ({"API-Preview": "example-preview"} if flags else {}),
             body=existing_pointset,
         )
         self.assertEqual("A", new_object_metadata.parent)
@@ -1233,6 +1238,65 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         with self.assertRaises(ObjectUUIDError):
             await self.object_client.update_geoscience_object(existing_pointset)
         self.transport.assert_no_requests()
+
+    async def test_write_preview_is_scoped_to_the_client(self) -> None:
+        flags = ["first", "second", "first"]
+        preview_client = ObjectAPIClient.from_context(
+            StaticContext.from_environment(environment=self.environment, connector=self.connector), preview_flags=flags
+        )
+        flags.clear()
+        response = load_test_data("get_object.json")
+        document = response["object"]
+        for client, expected in ((preview_client, {"API-Preview": "first, second"}), (self.object_client, {})):
+            with self.transport.set_http_response(status_code=201, content=json.dumps(response)):
+                await client.update_geoscience_object(document)
+            self.assert_request_made(
+                method=RequestMethod.POST,
+                path=f"{self.base_path}/objects/{document['uuid']}",
+                headers={"Content-Type": "application/json", "Accept": "application/json"} | expected,
+                body=document,
+            )
+            self.transport.request.reset_mock()
+
+    @parameterized.expand([("by_id", True), ("by_path", False)])
+    async def test_download_retains_preview_for_successive_checked_updates(self, _label: str, by_id: bool) -> None:
+        client = ObjectAPIClient(self.environment, self.connector, preview_flags="example-preview")
+        response = load_test_data("get_object.json")
+        document = response["object"]
+        object_id = UUID(document["uuid"])
+        with self.transport.set_http_response(status_code=200, content=json.dumps(response)):
+            downloaded = (
+                await client.download_object_by_id(object_id)
+                if by_id
+                else await client.download_object_by_path("A/m.json")
+            )
+        self.assert_request_made(
+            method=RequestMethod.GET,
+            path=f"{self.base_path}/objects/{object_id if by_id else 'path/A/m.json'}",
+            headers={"Accept": "application/json", "Accept-Encoding": "gzip"},
+        )
+        for next_version in ("2", "3"):
+            self.transport.request.reset_mock()
+            previous_version = response["version_id"]
+            response["version_id"] = next_version
+            with self.transport.set_http_response(status_code=201, content=json.dumps(response)):
+                downloaded = await downloaded.update(document)
+            self.assert_request_made(
+                method=RequestMethod.POST,
+                path=f"{self.base_path}/objects/{object_id}",
+                headers={
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                    "API-Preview": "example-preview",
+                    "If-Match": previous_version,
+                },
+                body=document,
+            )
+
+    def test_preview_flags_must_be_individual_tokens(self) -> None:
+        for invalid in ("", "two flags", "first,second", "flag\r\n"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                ObjectAPIClient(self.environment, self.connector, preview_flags=[invalid])
 
     async def test_download_object_by_path(self) -> None:
         get_object_response = load_test_data("get_object.json")

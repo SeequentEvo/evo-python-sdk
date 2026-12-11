@@ -28,7 +28,7 @@ from ..endpoints import MetadataApi, ObjectsApi, StagesApi
 from ..endpoints.models import GeoscienceObject, MetadataUpdateBody, MoveObjectRequest, UpdateGeoscienceObject
 from ..exceptions import ObjectUUIDError
 from ..io import ObjectDataDownload, ObjectDataUpload
-from . import parse
+from . import _preview, parse
 from .object_client import DownloadedObject
 
 try:
@@ -44,31 +44,43 @@ __all__ = ["ObjectAPIClient"]
 
 
 class ObjectAPIClient(BaseAPIClient):
-    def __init__(self, environment: Environment, connector: APIConnector, cache: ICache | None = None) -> None:
+    def __init__(
+        self,
+        environment: Environment,
+        connector: APIConnector,
+        cache: ICache | None = None,
+        *,
+        preview_flags: Sequence[str] = (),
+    ) -> None:
         """
         :param environment: The target Evo environment, providing org and workspace IDs.
         :param connector: The API connector to use for making API calls.
         :param cache: An optional cache to use for data downloads.
+        :param preview_flags: API preview flags for writes that submit an object document. Defaults to no flags.
+            Reads, metadata-only operations, and referenced data transfers do not use these flags.
         """
         super().__init__(environment, connector)
         self._stages_api = StagesApi(connector=connector)
         self._objects_api = ObjectsApi(connector=connector)
         self._metadata_api = MetadataApi(connector=connector)
         self._cache = cache
+        self._preview_flags = _preview.normalize_flags(preview_flags)
 
     @classmethod
-    def from_context(cls, context: IContext) -> ObjectAPIClient:
+    def from_context(cls, context: IContext, *, preview_flags: Sequence[str] = ()) -> ObjectAPIClient:
         """Create a ObjectAPIClient from the given context.
 
         The context must have a hub_url, org_id, and workspace_id set.
 
         :param context: The context to create the client from.
+        :param preview_flags: API preview flags for object document writes by the new client.
         :return: A ObjectAPIClient instance.
         """
         return cls(
             environment=context.get_environment(),
             connector=context.get_connector(),
             cache=context.get_cache(),
+            preview_flags=preview_flags,
         )
 
     async def get_service_health(self, check_type: HealthCheckType = HealthCheckType.FULL) -> ServiceHealth:
@@ -338,6 +350,7 @@ class ObjectAPIClient(BaseAPIClient):
             workspace_id=str(self._environment.workspace_id),
             objects_path=path,
             geoscience_object=object_for_upload,
+            additional_headers=_preview.write_headers(self._preview_flags),
             request_timeout=request_timeout,
         )
         object_dict["uuid"] = result.object_id
@@ -371,6 +384,7 @@ class ObjectAPIClient(BaseAPIClient):
             workspace_id=str(self._environment.workspace_id),
             objects_path=path,
             geoscience_object=object_for_upload,
+            additional_headers=_preview.write_headers(self._preview_flags),
             request_timeout=request_timeout,
         )
         return parse.object_metadata(result, self._environment)
@@ -455,6 +469,7 @@ class ObjectAPIClient(BaseAPIClient):
             org_id=str(self._environment.org_id),
             workspace_id=str(self._environment.workspace_id),
             update_geoscience_object=object_for_upload,
+            additional_headers=_preview.write_headers(self._preview_flags),
             request_timeout=request_timeout,
         )
         return parse.object_metadata(result, self._environment)
@@ -481,6 +496,7 @@ class ObjectAPIClient(BaseAPIClient):
             reference=reference,
             cache=self._cache,
             request_timeout=request_timeout,
+            preview_flags=self._preview_flags,
         )
 
     async def download_object_by_id(
@@ -510,6 +526,7 @@ class ObjectAPIClient(BaseAPIClient):
             cache=self._cache,
             request_timeout=request_timeout,
             deleted=deleted,
+            preview_flags=self._preview_flags,
         )
 
     @mcp_tool(effect="read")
