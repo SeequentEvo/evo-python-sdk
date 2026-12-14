@@ -94,6 +94,7 @@ report = await bm.create_report(spec)
 </code></pre>
 <h2 id="typed-block-models">Typed Block Models</h2>
 <p>The typed module provides intuitive classes for creating, retrieving, and updating regular block models with pandas DataFrame support.</p>
+<p>The typed module only supports regular block models. For other grid types, such as sub-blocked models, use <code>BlockModelAPIClient</code> directly, and create reports with <code>Report.create()</code> (see <a href="#reports-on-other-grid-types">Reports on other grid types</a>).</p>
 <h3 id="creating-a-block-model">Creating a block model</h3>
 <pre><code class="language-python">from evo.blockmodels.typed import RegularBlockModel, RegularBlockModelData, Point3, Size3d, Size3i
 
@@ -120,26 +121,39 @@ df = block_model.cell_data  # pandas DataFrame with all cell attributes
 <p>Reports provide resource estimation summaries for block models — calculating tonnages, grades, and metal content grouped by category (e.g., geological domains, rock types).</p>
 <h3 id="creating-and-running-a-report">Creating and running a report</h3>
 <pre><code class="language-python">from evo.blockmodels.typed import (
-    Report, ReportSpecificationData, ReportColumnSpec, ReportCategorySpec,
-    Aggregation, MassUnits, Units,
+    ReportSpecificationData, ReportColumnSpec, ReportCategorySpec,
+    Aggregation, MassUnits, NullValuesPolicy,
 )
 
 spec = ReportSpecificationData(
     name=&quot;Grade Report&quot;,
-    category=ReportCategorySpec(column_name=&quot;domain&quot;),
+    categories=[ReportCategorySpec(column_name=&quot;domain&quot;)],
     columns=[
-        ReportColumnSpec(
-            column_name=&quot;Au&quot;,
-            aggregation=Aggregation.MASS_AVERAGE,
-            output_unit_id=Units.GRAMS_PER_TONNE,
-        ),
+        # The output unit defaults to the column's unit. Set output_unit_id to convert it.
+        ReportColumnSpec(column_name=&quot;Au&quot;, aggregation=Aggregation.MASS_AVERAGE),
     ],
-    mass_units=MassUnits.TONNES,
+    mass_unit_id=MassUnits.TONNES,
+    density_column_name=&quot;density&quot;,
+    null_values_policy=NullValuesPolicy.MARK_AS_INVALID,
+    run_now=False,
 )
 
-report = await Report.create(context, block_model, spec)
-result = await report.run(context)
+report = await block_model.create_report(spec)
+result = await report.run()  # Waits for the reporting job to finish
 df = result.to_dataframe()  # Tonnages and grades by domain
+</code></pre>
+<h3 id="reports-on-other-grid-types">Reports on other grid types</h3>
+<p>For block models the typed module doesn't support, such as sub-blocked models, create the report with <code>Report.create()</code> and a mapping of column names to column IDs:</p>
+<pre><code class="language-python">from uuid import UUID
+
+from evo.blockmodels import BlockModelAPIClient
+from evo.blockmodels.typed import Report
+
+client = BlockModelAPIClient.from_context(context)
+version = (await client.list_versions(block_model_id))[0]
+column_id_map = {col.title: UUID(col.col_id) for col in version.columns if col.title in (&quot;Au&quot;, &quot;domain&quot;, &quot;density&quot;)}
+
+report = await Report.create(context, block_model_id, spec, column_id_map)
 </code></pre></div>
             </div>
         </div>

@@ -34,7 +34,7 @@
 
                     <ul class="nav navbar-nav ms-md-auto">
                             <li class="nav-item">
-                                <a rel="prev" href="MassUnits.html" class="nav-link">
+                                <a rel="prev" href="NullValuesPolicy.html" class="nav-link">
                                     <i class="fa fa-arrow-left"></i> Previous
                                 </a>
                             </li>
@@ -249,6 +249,26 @@ df = result.to_dataframe()
 
 </div>
 
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="evo.blockmodels.typed.report.Report.null_values_policy" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">null_values_policy</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">null_values_policy</span><span class="p">:</span> <span class="n">NullValuesPolicy</span> <span class="o">|</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>How this report treats null values in report columns.</p>
+
+    </div>
+
+</div>
+
 
 
 
@@ -390,12 +410,15 @@ Required for reports that use a volume filter.</p>
     <span class="n">fb</span><span class="p">:</span> <span class="n">IFeedback</span> <span class="o">=</span> <span class="n">NoFeedback</span><span class="p">,</span>
     <span class="n">block_model_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">preview</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">column_unit_map</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Report</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
         <p>Create a new report specification.</p>
+<p>Use this directly for block models that the typed block model classes don't support,
+such as sub-blocked models.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -522,6 +545,23 @@ Required when <code>data.volume_filter</code> is set.</p>
                   <code>False</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>column_unit_map</code>
+            </td>
+            <td>
+                  <code><span title="collections.abc.Mapping">Mapping</span>[<span title="str">str</span>, <span title="str">str</span> | None] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Mapping of column names to their unit IDs, used for columns without
+an <code>output_unit_id</code>. If not given, the units are read from the latest block model version.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -549,6 +589,30 @@ Required when <code>data.volume_filter</code> is set.</p>
     </table>
 
 
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>ValueError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a column isn't in the block model, or a column without an
+<code>output_unit_id</code> has no unit.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
     </div>
 
 </div>
@@ -567,6 +631,7 @@ Required when <code>data.volume_filter</code> is set.</p>
     <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">autorun</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">volume_filter</span><span class="p">:</span> <span class="n">VolumeFilter</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">null_values_policy</span><span class="p">:</span> <span class="n">NullValuesPolicy</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">run_now</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">fb</span><span class="p">:</span> <span class="n">IFeedback</span> <span class="o">=</span> <span class="n">NoFeedback</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Report</span>
@@ -650,6 +715,23 @@ volume filter, use <code>remove_volume_filter()</code>.</p>
               <div class="doc-md-description">
                 <p>New volume filter. Requires this report to have been created or
 listed with <code>preview=True</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>null_values_policy</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="evo.blockmodels.typed.report.NullValuesPolicy" href="NullValuesPolicy.html#evo.blockmodels.typed.report.NullValuesPolicy">NullValuesPolicy</a> | <span title="str">str</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>New policy for null values in report columns.
+<code>NullValuesPolicy.IGNORE_BLOCK</code> is deprecated and can't be set.</p>
               </div>
             </td>
             <td>
@@ -823,12 +905,12 @@ listed with <code>preview=True</code>.</p>
 
 
 </h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">run</span><span class="p">(</span><span class="n">version_uuid</span><span class="p">:</span> <span class="n">UUID</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">fb</span><span class="p">:</span> <span class="n">IFeedback</span> <span class="o">=</span> <span class="n">NoFeedback</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ReportResult</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">run</span><span class="p">(</span><span class="n">version_uuid</span><span class="p">:</span> <span class="n">UUID</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">fb</span><span class="p">:</span> <span class="n">IFeedback</span> <span class="o">=</span> <span class="n">NoFeedback</span><span class="p">,</span> <span class="n">timeout_seconds</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">120.0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ReportResult</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Run the report to generate a new result.</p>
+        <p>Run the report and wait for the result.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -875,6 +957,22 @@ If None, runs on the latest version.</p>
                   <code><span title="evo.common.utils.NoFeedback">NoFeedback</span></code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>timeout_seconds</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Maximum time to wait for the reporting job (default 120 seconds).</p>
+              </div>
+            </td>
+            <td>
+                  <code>120.0</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -895,6 +993,39 @@ If None, runs on the latest version.</p>
             <td>
               <div class="doc-md-description">
                 <p>The generated report result.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>TimeoutError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the reporting job doesn't finish within the timeout.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code>JobFailedException</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the reporting job fails.</p>
               </div>
             </td>
           </tr>
