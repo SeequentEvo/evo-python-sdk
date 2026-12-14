@@ -16,6 +16,7 @@ from .regular_block_model import RegularBlockModel, RegularBlockModelData
 from .report import (
     Aggregation,
     MassUnits,
+    NullValuesPolicy,
     Report,
     ReportCategorySpec,
     ReportCell,
@@ -34,6 +35,7 @@ __all__ = [
     "BaseTypedBlockModel",
     "BoundingBox",
     "MassUnits",
+    "NullValuesPolicy",
     "Point3",
     "RegularBlockModel",
     "RegularBlockModelData",

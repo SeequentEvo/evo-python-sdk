@@ -310,6 +310,12 @@ class BaseTypedBlockModel(ABC):
                         pass
         return result
 
+    def _get_column_unit_map(self) -> dict[str, str | None]:
+        """Get a mapping of column names to their unit IDs from the current version."""
+        if not self._version:
+            return {}
+        return {col.title: col.unit_id for col in self._version.columns}
+
     async def create_report(
         self,
         data: ReportSpecificationData,
@@ -354,6 +360,7 @@ class BaseTypedBlockModel(ABC):
             block_model_uuid=self._metadata.id,
             data=data,
             column_id_map=column_id_map,
+            column_unit_map=self._get_column_unit_map(),
             fb=fb,
             block_model_name=self.name,
             preview=preview,

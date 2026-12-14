@@ -78,7 +78,7 @@ await bm.add_attribute(data_df, "new_attribute", unit="g/t")
 
 # Create and run a report
 report = await bm.create_report(spec)
-result = await report.run(manager)
+result = await report.run()
 df = result.to_dataframe()
 ```
 

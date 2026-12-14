@@ -18,9 +18,11 @@ from types import SimpleNamespace
 import pandas as pd
 
 from evo.blockmodels.endpoints import models
+from evo.blockmodels.exceptions import JobFailedException
 from evo.blockmodels.typed import (
     Aggregation,
     MassUnits,
+    NullValuesPolicy,
     Report,
     ReportCategorySpec,
     ReportCellStatus,
@@ -31,7 +33,7 @@ from evo.blockmodels.typed import (
     VolumeFilter,
 )
 from evo.common import StaticContext
-from evo.common.test_tools import TestWithConnector, TestWithStorage
+from evo.common.test_tools import MockResponse, TestWithConnector, TestWithStorage
 
 BM_UUID = uuid.uuid4()
 RS_UUID = uuid.uuid4()
@@ -354,6 +356,44 @@ def _mesh_metadata(sub_classification: str = "triangle-mesh", workspace_id: uuid
     )
 
 
+def _api_spec_response(**overrides) -> dict:
+    return {
+        "report_specification_uuid": str(RS_UUID),
+        "bm_uuid": str(BM_UUID),
+        "name": "Test Report",
+        "description": "A test report",
+        "revision": 1,
+        "autorun": True,
+        "mass_unit_id": "t",
+        "density_value": 2.7,
+        "density_unit_id": "t/m3",
+        "columns": [{"col_id": str(COL_UUID), "label": "Au", "aggregation": "MASS_AVERAGE", "output_unit_id": "g/t"}],
+        "categories": [{"col_id": str(CAT_COL_UUID), "label": "Domain", "values": ["LMS1"]}],
+        **overrides,
+    }
+
+
+def _api_report_result(**overrides) -> dict:
+    return {
+        "bm_uuid": str(BM_UUID),
+        "report_result_uuid": str(RESULT_UUID),
+        "report_specification_uuid": str(RS_UUID),
+        "report_specification_name": "Test Report",
+        "report_specification_revision": 1,
+        "report_result_created_at": DATE.replace(tzinfo=timezone.utc).isoformat(),
+        "version_id": 1,
+        "version_uuid": str(VERSION_UUID),
+        "version_created_at": DATE.replace(tzinfo=timezone.utc).isoformat(),
+        "version_created_by": {"id": str(uuid.uuid4()), "name": None, "email": None},
+        "categories": [],
+        "value_columns": [],
+        "referenced_columns": [],
+        "result_sets": [],
+        "warnings": [],
+        **overrides,
+    }
+
+
 def _api_volume_filter_options(selector: str | None = None) -> dict:
     mesh = {"geoscience_object_id": str(MESH_UUID), "geoscience_version_id": "1700000000000"}
     if selector is not None:
@@ -439,22 +479,7 @@ class TestReportVolumeFilter(TestWithConnector, TestWithStorage):
         self.context = StaticContext.from_environment(self.environment, self.connector, self.cache)
 
     def _spec_response(self, **overrides) -> dict:
-        return {
-            "report_specification_uuid": str(RS_UUID),
-            "bm_uuid": str(BM_UUID),
-            "name": "Test Report",
-            "description": "A test report",
-            "revision": 1,
-            "autorun": True,
-            "mass_unit_id": "t",
-            "density_value": 2.7,
-            "density_unit_id": "t/m3",
-            "columns": [
-                {"col_id": str(COL_UUID), "label": "Au", "aggregation": "MASS_AVERAGE", "output_unit_id": "g/t"}
-            ],
-            "categories": [{"col_id": str(CAT_COL_UUID), "label": "Domain", "values": ["LMS1"]}],
-            **overrides,
-        }
+        return _api_spec_response(**overrides)
 
     def _last_request(self) -> tuple[Mapping[str, str], dict]:
         kwargs = self.transport.request.call_args.kwargs
@@ -540,32 +565,208 @@ class TestReportVolumeFilter(TestWithConnector, TestWithStorage):
 
     def test_result_volume_filter_and_warnings(self) -> None:
         result = models.ReportResult.model_validate(
-            {
-                "bm_uuid": str(BM_UUID),
-                "report_result_uuid": str(RESULT_UUID),
-                "report_specification_uuid": str(RS_UUID),
-                "report_specification_name": "Test Report",
-                "report_specification_revision": 1,
-                "report_result_created_at": DATE.replace(tzinfo=timezone.utc).isoformat(),
-                "version_id": 1,
-                "version_uuid": str(VERSION_UUID),
-                "version_created_at": DATE.replace(tzinfo=timezone.utc).isoformat(),
-                "version_created_by": {"id": str(uuid.uuid4()), "name": None, "email": None},
-                "categories": [],
-                "value_columns": [],
-                "referenced_columns": [],
-                "result_sets": [],
-                "volume_filter_options": _api_volume_filter_options(),
-                "warnings": [
+            _api_report_result(
+                volume_filter_options=_api_volume_filter_options(),
+                warnings=[
                     {
                         "message": "The volume filter excluded all blocks",
                         "occurrences": 1,
                         "warning_type": "MESH_FILTER_EXCLUDED_ALL_BLOCKS",
                     }
                 ],
-            }
+            )
         )
         typed = ReportResult._from_api_result(result)
         self.assertEqual(typed.volume_filter.mesh_id, MESH_UUID)
         self.assertEqual(typed.warnings[0]["warning_type"], "MESH_FILTER_EXCLUDED_ALL_BLOCKS")
         self.assertIn("warnings=1", repr(typed))
+
+
+def _json_response(content: dict, status_code: int = 200) -> MockResponse:
+    return MockResponse(
+        status_code=status_code, content=json.dumps(content), headers={"Content-Type": "application/json"}
+    )
+
+
+class TestReportCreateUnits(TestWithConnector, TestWithStorage):
+    """Tests for the output unit and null values policy sent when creating a report."""
+
+    def setUp(self) -> None:
+        TestWithConnector.setUp(self)
+        TestWithStorage.setUp(self)
+        self.context = StaticContext.from_environment(self.environment, self.connector, self.cache)
+
+    def _data(self, output_unit_id: str | None = None, **kwargs) -> ReportSpecificationData:
+        return ReportSpecificationData(
+            name="Test Report",
+            columns=[ReportColumnSpec(column_name="Au", output_unit_id=output_unit_id)],
+            categories=[ReportCategorySpec(column_name="Domain")],
+            mass_unit_id="t",
+            density_value=2.7,
+            density_unit_id="t/m3",
+            **kwargs,
+        )
+
+    async def _create(self, data: ReportSpecificationData, **kwargs) -> dict:
+        with self.transport.set_http_response(201, json.dumps(_api_spec_response())):
+            await Report.create(self.context, BM_UUID, data, {"Au": COL_UUID, "Domain": CAT_COL_UUID}, **kwargs)
+        return self.transport.request.call_args.kwargs["body"]
+
+    async def test_output_unit_defaults_to_column_unit(self) -> None:
+        body = await self._create(self._data(), column_unit_map={"Au": "g/t"})
+        self.assertEqual(body["columns"][0]["output_unit_id"], "g/t")
+
+    async def test_explicit_output_unit_is_kept(self) -> None:
+        body = await self._create(self._data(output_unit_id="ppm"), column_unit_map={"Au": "g/t"})
+        self.assertEqual(body["columns"][0]["output_unit_id"], "ppm")
+
+    async def test_column_without_unit_raises(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Column 'Au' has no unit"):
+            await self._create(self._data(), column_unit_map={"Au": None})
+        self.transport.request.assert_not_called()
+
+    async def test_output_unit_read_from_latest_version(self) -> None:
+        version = {
+            "version_id": 1,
+            "version_uuid": str(VERSION_UUID),
+            "bm_uuid": str(BM_UUID),
+            "created_at": DATE.replace(tzinfo=timezone.utc).isoformat(),
+            "created_by": {"id": str(uuid.uuid4()), "name": None, "email": None},
+            "comment": "",
+            "bbox": None,
+            "base_version_id": None,
+            "parent_version_id": None,
+            "geoscience_version_id": "1",
+            "mapping": {
+                "columns": [{"col_id": str(COL_UUID), "title": "Au", "data_type": "Float64", "unit_id": "g/t"}]
+            },
+        }
+        versions = {"count": 1, "limit": 100, "offset": 0, "total": 1, "referenced_units": [], "results": [version]}
+        self.transport.request.side_effect = [
+            _json_response(versions),
+            _json_response(_api_spec_response(), status_code=201),
+        ]
+
+        await Report.create(self.context, BM_UUID, self._data(), {"Au": COL_UUID, "Domain": CAT_COL_UUID})
+
+        body = self.transport.request.call_args.kwargs["body"]
+        self.assertEqual(body["columns"][0]["output_unit_id"], "g/t")
+
+    async def test_null_values_policy_sent_when_set(self) -> None:
+        body = await self._create(self._data(output_unit_id="g/t", null_values_policy=NullValuesPolicy.ZERO))
+        self.assertEqual(body["null_values_policy"], "ZERO")
+
+    async def test_null_values_policy_omitted_by_default(self) -> None:
+        body = await self._create(self._data(output_unit_id="g/t"))
+        self.assertNotIn("null_values_policy", body)
+
+    async def test_create_rejects_ignore_block(self) -> None:
+        with self.assertRaisesRegex(ValueError, "deprecated"):
+            await self._create(self._data(output_unit_id="g/t", null_values_policy=NullValuesPolicy.IGNORE_BLOCK))
+        self.transport.request.assert_not_called()
+
+
+class TestReportNullValuesPolicy(TestWithConnector, TestWithStorage):
+    """Tests for reading and updating the null values policy."""
+
+    def setUp(self) -> None:
+        TestWithConnector.setUp(self)
+        TestWithStorage.setUp(self)
+        self.context = StaticContext.from_environment(self.environment, self.connector, self.cache)
+
+    def _report(self, **overrides) -> Report:
+        spec = models.ReportSpecificationWithJobUrl.model_validate(_api_spec_response(**overrides))
+        return Report(self.context, BM_UUID, spec)
+
+    async def _update(self, report: Report, response: dict, **kwargs) -> dict:
+        with self.transport.set_http_response(200, json.dumps(response)):
+            await report.update(**kwargs)
+        return self.transport.request.call_args.kwargs["body"]
+
+    def test_property_reads_deprecated_policy(self) -> None:
+        report = self._report(null_values_policy="IGNORE_BLOCK")
+        self.assertEqual(report.null_values_policy, NullValuesPolicy.IGNORE_BLOCK)
+
+    async def test_update_sets_policy(self) -> None:
+        report = self._report(null_values_policy="MARK_AS_INVALID")
+        response = _api_spec_response(revision=2, null_values_policy="IGNORE_VALUE")
+
+        body = await self._update(report, response, null_values_policy="IGNORE_VALUE")
+
+        self.assertEqual(body["null_values_policy"], "IGNORE_VALUE")
+        self.assertEqual(report.null_values_policy, NullValuesPolicy.IGNORE_VALUE)
+
+    async def test_update_without_policy_keeps_it(self) -> None:
+        report = self._report(null_values_policy="IGNORE_BLOCK")
+        response = _api_spec_response(name="Renamed", null_values_policy="IGNORE_BLOCK")
+
+        body = await self._update(report, response, name="Renamed")
+
+        self.assertEqual(body["null_values_policy"], "IGNORE_BLOCK")
+
+    async def test_update_rejects_ignore_block(self) -> None:
+        with self.assertRaisesRegex(ValueError, "deprecated"):
+            await self._report().update(null_values_policy=NullValuesPolicy.IGNORE_BLOCK)
+        self.transport.request.assert_not_called()
+
+
+class TestReportRun(TestWithConnector, TestWithStorage):
+    """Tests for running a report and waiting for its result."""
+
+    def setUp(self) -> None:
+        TestWithConnector.setUp(self)
+        TestWithStorage.setUp(self)
+        context = StaticContext.from_environment(self.environment, self.connector, self.cache)
+        spec = models.ReportSpecificationWithJobUrl.model_validate(_api_spec_response())
+        self.report = Report(context, BM_UUID, spec)
+        self.job_uuid = uuid.uuid4()
+
+    def _run_response(self) -> MockResponse:
+        return _json_response(
+            {
+                "bm_uuid": str(BM_UUID),
+                "job_url": f"https://example.com/jobs/{self.job_uuid}",
+                "job_uuid": str(self.job_uuid),
+                "report_specification_uuid": str(RS_UUID),
+                "version_id": 1,
+                "version_uuid": str(VERSION_UUID),
+            }
+        )
+
+    @staticmethod
+    def _job_response(status: str, payload: dict | None = None) -> MockResponse:
+        return _json_response({"job_status": status, "payload": payload})
+
+    async def test_run_waits_for_job_and_fetches_result(self) -> None:
+        run_result = {
+            "bm_uuid": str(BM_UUID),
+            "report_result_uuid": str(RESULT_UUID),
+            "report_specification_uuid": str(RS_UUID),
+            "version_id": 1,
+            "version_uuid": str(VERSION_UUID),
+        }
+        self.transport.request.side_effect = [
+            self._run_response(),
+            self._job_response("COMPLETE", run_result),
+            _json_response(_api_report_result()),
+        ]
+
+        result = await self.report.run()
+
+        self.assertEqual(result.result_uuid, RESULT_UUID)
+        calls = self.transport.request.call_args_list
+        self.assertIn(str(self.job_uuid), calls[1].kwargs["url"])
+        self.assertIn(str(RESULT_UUID), calls[2].kwargs["url"])
+
+    async def test_run_raises_when_job_fails(self) -> None:
+        self.transport.request.side_effect = [
+            self._run_response(),
+            self._job_response("FAILED", {"detail": "Report failed", "status": 500, "title": "Error", "type": "x"}),
+        ]
+        with self.assertRaises(JobFailedException):
+            await self.report.run()
+
+    async def test_run_times_out(self) -> None:
+        self.transport.request.side_effect = [self._run_response(), self._job_response("PROCESSING")]
+        with self.assertRaisesRegex(TimeoutError, str(self.job_uuid)):
+            await self.report.run(timeout_seconds=0.01)
