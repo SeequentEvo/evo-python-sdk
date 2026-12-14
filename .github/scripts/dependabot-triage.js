@@ -35,10 +35,13 @@ module.exports = async ({ github, context, core, exec }) => {
   const baseBranch = process.env.GITHUB_REF_NAME;
   const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
+  // Run a command without throwing on a non-zero exit; callers inspect exitCode/stdout/stderr.
   const run = async (cmd, args, cwd) =>
     exec.getExecOutput(cmd, args, { cwd, ignoreReturnCode: true, silent: true });
+  // Last n lines of command output, used to keep PR bodies short.
   const tail = (text, n = 40) => text.trim().split('\n').slice(-n).join('\n');
 
+  // Create a label if it does not exist yet, so labelling a PR/issue never fails.
   async function ensureLabel(name, color, description) {
     try {
       await github.rest.issues.getLabel({ owner, repo, name });
@@ -49,20 +52,26 @@ module.exports = async ({ github, context, core, exec }) => {
   }
 
   // ---------------------------------------------------------------- alerts
+  // Fetch every open Dependabot alert; paginate follows all pages (100 per page is the API maximum).
   const alerts = await github.paginate(github.rest.dependabot.listAlertsForRepo, {
     owner, repo, state: 'open', per_page: 100,
   });
+  // Most severe first (unknown severities last), then oldest first.
   alerts.sort((a, b) =>
     (sevRank[a.security_vulnerability.severity] ?? 9) - (sevRank[b.security_vulnerability.severity] ?? 9) ||
     new Date(a.created_at) - new Date(b.created_at));
 
+  // Things a human must look at. Reported in the tracking issue and cause the run to fail.
   const manualItems = [];
+  // Lowest version that fixes the alert, or undefined if no fix has been released.
   const patchedOf = (a) => a.security_vulnerability.first_patched_version?.identifier;
+  // Case 1: no patched version exists yet, so there is nothing to upgrade to.
   for (const a of alerts) {
     if (!patchedOf(a)) {
       manualItems.push(`Alert [#${a.number}](${a.html_url}) (${a.dependency.package.name}): no patched version available`);
     }
   }
+  // Case 2: a fix exists, but the alert is in a file this script cannot update (anything other than the uv lockfiles in PROJECTS).
   const handledManifests = new Set(PROJECTS.map((p) => p.manifest));
   for (const a of alerts) {
     if (patchedOf(a) && !handledManifests.has(a.dependency.manifest_path)) {
@@ -232,7 +241,7 @@ module.exports = async ({ github, context, core, exec }) => {
   if (manualItems.length) {
     lines.push('', '## 🔧 Manual intervention needed', '', ...manualItems.map((i) => `- ${i}`));
   }
-  lines.push('', '---', 'Dismiss alerts that do not apply with a reason, or add ignore rules to `.github/dependabot.yml`. See `docs/dependency-management.md`.');
+  lines.push('', '---', 'Dismiss alerts that do not apply with a reason. See `docs/dependency-management.md`.');
   const body = lines.join('\n');
   const clean = alerts.length === 0 && prRows.length === 0;
 

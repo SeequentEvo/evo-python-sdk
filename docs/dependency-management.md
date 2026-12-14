@@ -9,7 +9,6 @@ approves or bypasses required reviews/checks.
 |---|---|---|
 | **Alerts** | Repo settings | GitHub scans `uv.lock`, `pyproject.toml` and requirements files against its advisory database. |
 | **Security updates** | Repo settings | Dependabot opens a PR only when it can resolve a compatible patched version. If it cannot (for example an incompatible direct dependency), **no PR is created**. |
-| **Version updates** | `.github/dependabot.yml` | Weekly, grouped minor/patch updates for `uv`, `pip` and `github-actions`. |
 
 Alerts notify individual repo admins according to their own notification settings; nothing notifies the team.
 
@@ -17,7 +16,6 @@ Alerts notify individual repo admins according to their own notification setting
 
 | Piece | Purpose |
 |---|---|
-| `.github/dependabot.yml` | Weekly, grouped *version* updates. Security updates are driven by alerts and are neither ignored nor limited by this file. |
 | `.github/workflows/dependabot-triage.yml` | Weekly (Monday) and manual workflow that runs `.github/scripts/dependabot-triage.js`. |
 | `.github/scripts/dependabot-triage.js` | Opens fix PRs for open alerts and maintains the tracking issue. |
 
@@ -49,6 +47,4 @@ Run it manually via *Actions → Dependabot Triage → Run workflow*; tick `dry_
 
 - **Alert does not apply / cannot be fixed:** dismiss it in *Security → Dependabot* with a reason
   (*Fix has started*, *No bandwidth*, *Risk is tolerable*, *Inaccurate*, *Not used*) and a comment explaining why. Dismissed alerts drop off the issue and the fix PR.
-- **Unwanted version updates:** add an `ignore:` entry for the dependency in `.github/dependabot.yml` with a comment explaining why.
-  Never ignore security updates broadly.
 - **Failing or major-bump PRs:** fix manually in a separate PR through normal review; close the original if superseded.
