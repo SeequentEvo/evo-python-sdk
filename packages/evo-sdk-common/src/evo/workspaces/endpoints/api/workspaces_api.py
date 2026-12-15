@@ -483,7 +483,7 @@ class WorkspacesApi:
         :param org_id:
             Format: `uuid`
             Example: `'org_id_example'`
-        :param filter_user_id: (optional) Filter to see the role of a specific user ID.
+        :param filter_user_id: (optional) Filter to see the role of a specific user ID. This parameter is pending removal in future versions.
             Format: `uuid`
             Example: `'filter_user_id_example'`
         :param user_id: (optional) Filter to see the role of a specific user ID.
@@ -593,10 +593,10 @@ class WorkspacesApi:
             Example: `'name_example'`
         :param deleted: (optional) Include workspaces that have been deleted.
             Example: `False`
-        :param filter_user_id: (optional) Filter by workspaces that a user ID has access to.
+        :param filter_user_id: (optional) Filter by workspaces that a user ID has access to. This parameter is pending removal in future versions.
             Format: `uuid`
             Example: `'filter_user_id_example'`
-        :param user_id: (optional) Filter by workspaces that a user ID has access to.
+        :param user_id: (optional) Filter by workspaces that a user ID has access to. This parameter is pending removal in future versions.
             Example: `'user_id_example'`
         :param user_agent: (optional)
             Example: `''`
@@ -726,10 +726,10 @@ class WorkspacesApi:
             Example: `'name_example'`
         :param deleted: (optional) Include workspaces that have been deleted.
             Example: `False`
-        :param filter_user_id: (optional) Filter by workspaces that a user ID has access to.
+        :param filter_user_id: (optional) Filter by workspaces that a user ID has access to. This parameter is pending removal in future versions.
             Format: `uuid`
             Example: `'filter_user_id_example'`
-        :param user_id: (optional) Filter by workspaces that a user ID has access to.
+        :param user_id: (optional) Filter by workspaces that a user ID has access to. This parameter is pending removal in future versions.
             Example: `'user_id_example'`
         :param additional_headers: (optional) Additional headers to send with the request.
         :param request_timeout: (optional) Timeout setting for this request. If one number is provided, it will be the
@@ -856,9 +856,7 @@ class WorkspacesApi:
             _query_params["deleted"] = deleted
 
         # Prepare the header parameters.
-        _header_params = {
-            "Accept": "application/json",
-        } | get_header_metadata(__name__)
+        _header_params = {} | get_header_metadata(__name__)
         if additional_headers is not None:
             _header_params.update(additional_headers)
 
@@ -867,7 +865,7 @@ class WorkspacesApi:
 
         _response_types_map = {
             "204": EmptyResponse,
-            "303": ErrorResponse,  # noqa: F405
+            "303": EmptyResponse,
         }
 
         return await self.connector.call_api(

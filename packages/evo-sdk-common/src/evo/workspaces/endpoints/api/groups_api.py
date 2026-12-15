@@ -57,8 +57,8 @@ class GroupsApi:
 
     async def get_group_description(
         self,
-        org_id: str,
         group_id: str,
+        org_id: str,
         api_preview: str | None = None,
         preview_api: str | None = None,
         additional_headers: dict[str, str] | None = None,
@@ -66,14 +66,14 @@ class GroupsApi:
     ) -> ImsGroupDetailResponse:  # noqa: F405
         """Get IMS group details
 
-        Returns the details of an IMS group
+        Returns details of an IMS group available for this instance. External users and instances without directory access receive 403 ims-directory-access-restricted.
 
-        :param org_id:
-            Format: `uuid`
-            Example: `'org_id_example'`
         :param group_id:
             Format: `uuid`
             Example: `'group_id_example'`
+        :param org_id:
+            Format: `uuid`
+            Example: `'org_id_example'`
         :param api_preview: (optional) Set to \"opt-in\" to be able to use this API.
             Example: `'api_preview_example'`
         :param preview_api: (optional) Set to \"opt-in\" to be able to use this API. This header is being deprecated. Please use the API-Preview header.
@@ -97,8 +97,8 @@ class GroupsApi:
         """
         # Prepare the path parameters.
         _path_params = {
-            "org_id": org_id,
             "group_id": group_id,
+            "org_id": org_id,
         }
 
         # Prepare the header parameters.
@@ -138,7 +138,7 @@ class GroupsApi:
     ) -> ListUsersResponse:  # noqa: F405
         """Get IMS users
 
-        Returns a list of users in an IMS organization, filtered by the first characters of their email address
+        Returns users in the instance's organization, filtered by the first characters of their email address. External users and instances without directory access receive 403 ims-directory-access-restricted.
 
         :param org_id:
             Format: `uuid`
@@ -199,8 +199,8 @@ class GroupsApi:
 
     async def list_ims_group_members(
         self,
-        org_id: str,
         group_id: str,
+        org_id: str,
         api_preview: str | None = None,
         preview_api: str | None = None,
         additional_headers: dict[str, str] | None = None,
@@ -208,14 +208,14 @@ class GroupsApi:
     ) -> ListUsersResponse:  # noqa: F405
         """List IMS group members
 
-        Returns a list of users that are members of the specified IMS group
+        Returns members of an IMS group available for this instance. External users and instances without directory access receive 403 ims-directory-access-restricted.
 
-        :param org_id:
-            Format: `uuid`
-            Example: `'org_id_example'`
         :param group_id:
             Format: `uuid`
             Example: `'group_id_example'`
+        :param org_id:
+            Format: `uuid`
+            Example: `'org_id_example'`
         :param api_preview: (optional) Set to \"opt-in\" to be able to use this API.
             Example: `'api_preview_example'`
         :param preview_api: (optional) Set to \"opt-in\" to be able to use this API. This header is being deprecated. Please use the API-Preview header.
@@ -239,8 +239,8 @@ class GroupsApi:
         """
         # Prepare the path parameters.
         _path_params = {
-            "org_id": org_id,
             "group_id": group_id,
+            "org_id": org_id,
         }
 
         # Prepare the header parameters.
@@ -281,7 +281,7 @@ class GroupsApi:
     ) -> list[ImsGroupResponse]:  # noqa: F405
         """List IMS groups
 
-        Returns a list of available IMS groups for the organization
+        Returns IMS groups available for this instance. External users and instances without directory access receive 403 ims-directory-access-restricted.
 
         :param org_id:
             Format: `uuid`

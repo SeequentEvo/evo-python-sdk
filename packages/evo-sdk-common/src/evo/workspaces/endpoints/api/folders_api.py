@@ -58,29 +58,23 @@ class FoldersApi:
     async def create_folder(
         self,
         workspace_id: str,
-        org_id: str,
+        instance_id: str,
         folder_create_request: FolderCreateRequest,  # noqa: F405
-        api_preview: str | None = None,
-        preview_api: str | None = None,
         additional_headers: dict[str, str] | None = None,
         request_timeout: float | tuple[int | float, int | float] | None = None,
     ) -> FolderResponse:  # noqa: F405
         """Create a folder
 
-        Creates a new folder in the workspace. The folder needs to have a name and either a `parent_folder_id` or a `parent_folder_path`.
+        To create a folder, provide the name and parent folder in the request body.  Requires the **Editor** or **Owner** role in the workspace.  When you provide only the `parent_folder_path`, the API will create any folders in the path that do not already exist. Set `parent_folder_path` to `/` to create a folder at the workspace root.  :::warning  Keep the full folder path, including the existing parent folder path, new folder name, and separators, within **1,520 characters**. The API returns `414 URI TOO LONG` for longer paths.  :::  The API returns the new folder with `201 CREATED`. If an active folder with the same name already exists under the specified parent, the API returns it with `200 OK`. Name comparisons are case-insensitive.
 
-        :param workspace_id:
+        :param workspace_id:  The UUID of the workspace containing the folders.  The workspace must belong to the Evo instance identified by `instance_id`.
             Format: `uuid`
             Example: `'workspace_id_example'`
-        :param org_id:
+        :param instance_id:  The UUID of the Evo instance containing the workspaces and folders.  For workspace-scoped endpoints, `workspace_id` must identify a workspace in this instance.
             Format: `uuid`
-            Example: `'org_id_example'`
+            Example: `'instance_id_example'`
         :param folder_create_request:
-            Example: `endpoints.FolderCreateRequest()`
-        :param api_preview: (optional) Set to \"opt-in\" to be able to use this API.
-            Example: `'api_preview_example'`
-        :param preview_api: (optional) Set to \"opt-in\" to be able to use this API. This header is being deprecated. Please use the API-Preview header.
-            Example: `'preview_api_example'`
+            Example: `{"name":"Surveys","parent_folder_id":"2c225bf1-8a9d-4bb4-a351-5746150c248f"}`
         :param additional_headers: (optional) Additional headers to send with the request.
         :param request_timeout: (optional) Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
@@ -101,7 +95,7 @@ class FoldersApi:
         # Prepare the path parameters.
         _path_params = {
             "workspace_id": workspace_id,
-            "org_id": org_id,
+            "instance_id": instance_id,
         }
 
         # Prepare the header parameters.
@@ -109,10 +103,6 @@ class FoldersApi:
             "Content-Type": "application/json",
             "Accept": "application/json",
         } | get_header_metadata(__name__)
-        if api_preview is not None:
-            _header_params["API-Preview"] = api_preview
-        if preview_api is not None:
-            _header_params["Preview-API"] = preview_api
         if additional_headers is not None:
             _header_params.update(additional_headers)
 
@@ -126,7 +116,7 @@ class FoldersApi:
 
         return await self.connector.call_api(
             method=RequestMethod.POST,
-            resource_path="/folder/instances/{org_id}/workspaces/{workspace_id}/folders",
+            resource_path="/folder/instances/{instance_id}/workspaces/{workspace_id}/folders",
             path_params=_path_params,
             header_params=_header_params,
             body=folder_create_request,
@@ -139,29 +129,23 @@ class FoldersApi:
         self,
         folder_id: str,
         workspace_id: str,
-        org_id: str,
-        api_preview: str | None = None,
-        preview_api: str | None = None,
+        instance_id: str,
         additional_headers: dict[str, str] | None = None,
         request_timeout: float | tuple[int | float, int | float] | None = None,
     ) -> EmptyResponse:
         """Delete a folder
 
-        Deletes the folder with the given ID. This is not a permanent delete, folder can be restored.
+        Deletes the folder identified by `folder_id`.  Requires the **Editor** or **Owner** role in the workspace.  Deleting a folder marks it and all folders inside it as deleted, then moves them to the recycle-bin hierarchy. For a deleted folder, `path` shows its location before deletion, not its location in the recycle bin.  Deleted folders do not reserve their former names or paths. Creating an active folder at a deleted folder's former path does not restore the deleted folder.  The API returns `204 NO CONTENT` without a response body. Deleting an already deleted folder also returns `204 NO CONTENT` without changing it.  The workspace root and recycle-bin root cannot be deleted. If the folder is the workspace root or recycle-bin root, the API returns `400 BAD REQUEST`. If no folder with the ID exists in the workspace, the API returns `404 NOT FOUND`.
 
-        :param folder_id:
+        :param folder_id: The UUID of the folder in the workspace.
             Format: `uuid`
             Example: `'folder_id_example'`
-        :param workspace_id:
+        :param workspace_id:  The UUID of the workspace containing the folders.  The workspace must belong to the Evo instance identified by `instance_id`.
             Format: `uuid`
             Example: `'workspace_id_example'`
-        :param org_id:
+        :param instance_id:  The UUID of the Evo instance containing the workspaces and folders.  For workspace-scoped endpoints, `workspace_id` must identify a workspace in this instance.
             Format: `uuid`
-            Example: `'org_id_example'`
-        :param api_preview: (optional) Set to \"opt-in\" to be able to use this API.
-            Example: `'api_preview_example'`
-        :param preview_api: (optional) Set to \"opt-in\" to be able to use this API. This header is being deprecated. Please use the API-Preview header.
-            Example: `'preview_api_example'`
+            Example: `'instance_id_example'`
         :param additional_headers: (optional) Additional headers to send with the request.
         :param request_timeout: (optional) Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
@@ -183,15 +167,11 @@ class FoldersApi:
         _path_params = {
             "folder_id": folder_id,
             "workspace_id": workspace_id,
-            "org_id": org_id,
+            "instance_id": instance_id,
         }
 
         # Prepare the header parameters.
         _header_params = {} | get_header_metadata(__name__)
-        if api_preview is not None:
-            _header_params["API-Preview"] = api_preview
-        if preview_api is not None:
-            _header_params["Preview-API"] = preview_api
         if additional_headers is not None:
             _header_params.update(additional_headers)
 
@@ -204,7 +184,7 @@ class FoldersApi:
 
         return await self.connector.call_api(
             method=RequestMethod.DELETE,
-            resource_path="/folder/instances/{org_id}/workspaces/{workspace_id}/folders/{folder_id}",
+            resource_path="/folder/instances/{instance_id}/workspaces/{workspace_id}/folders/{folder_id}",
             path_params=_path_params,
             header_params=_header_params,
             collection_formats=_collection_formats,
@@ -216,32 +196,26 @@ class FoldersApi:
         self,
         workspace_id: str,
         folder_id: str,
-        org_id: str,
+        instance_id: str,
         deleted: bool | None = None,
-        api_preview: str | None = None,
-        preview_api: str | None = None,
         additional_headers: dict[str, str] | None = None,
         request_timeout: float | tuple[int | float, int | float] | None = None,
     ) -> FolderResponse:  # noqa: F405
         """Get folder by ID
 
-        Returns a folder by its ID.
+        Returns the folder identified by the provided `folder_id`.  Requires the **Viewer**, **Editor**, or **Owner** role in the workspace.  The `deleted` query parameter controls whether the request can return a deleted folder. Deleted folders can be identified by having non-null values for `deleted_at` and `deleted_by`. For a deleted folder, `path` is the path it had before it was deleted.  Returns `200 OK` with the requested folder when it is included by the `deleted` query parameter. Returns `404 Not Found` if no folder with the ID exists in the workspace.
 
-        :param workspace_id:
+        :param workspace_id:  The UUID of the workspace containing the folders.  The workspace must belong to the Evo instance identified by `instance_id`.
             Format: `uuid`
             Example: `'workspace_id_example'`
-        :param folder_id:
+        :param folder_id: The UUID of the folder in the workspace.
             Format: `uuid`
             Example: `'folder_id_example'`
-        :param org_id:
+        :param instance_id:  The UUID of the Evo instance containing the workspaces and folders.  For workspace-scoped endpoints, `workspace_id` must identify a workspace in this instance.
             Format: `uuid`
-            Example: `'org_id_example'`
-        :param deleted: (optional) Only show folders that have been deleted.
+            Example: `'instance_id_example'`
+        :param deleted: (optional) Controls whether deleted folders can be returned. The default, `false`, returns an active folder and returns `410 Gone` for a deleted folder. Set to `true` to return either an active or deleted folder.
             Example: `False`
-        :param api_preview: (optional) Set to \"opt-in\" to be able to use this API.
-            Example: `'api_preview_example'`
-        :param preview_api: (optional) Set to \"opt-in\" to be able to use this API. This header is being deprecated. Please use the API-Preview header.
-            Example: `'preview_api_example'`
         :param additional_headers: (optional) Additional headers to send with the request.
         :param request_timeout: (optional) Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
@@ -263,7 +237,7 @@ class FoldersApi:
         _path_params = {
             "workspace_id": workspace_id,
             "folder_id": folder_id,
-            "org_id": org_id,
+            "instance_id": instance_id,
         }
 
         # Prepare the query parameters.
@@ -275,10 +249,6 @@ class FoldersApi:
         _header_params = {
             "Accept": "application/json",
         } | get_header_metadata(__name__)
-        if api_preview is not None:
-            _header_params["API-Preview"] = api_preview
-        if preview_api is not None:
-            _header_params["Preview-API"] = preview_api
         if additional_headers is not None:
             _header_params.update(additional_headers)
 
@@ -291,7 +261,7 @@ class FoldersApi:
 
         return await self.connector.call_api(
             method=RequestMethod.GET,
-            resource_path="/folder/instances/{org_id}/workspaces/{workspace_id}/folders/{folder_id}",
+            resource_path="/folder/instances/{instance_id}/workspaces/{workspace_id}/folders/{folder_id}",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,
@@ -303,29 +273,27 @@ class FoldersApi:
     async def get_folder_by_path(
         self,
         workspace_id: str,
-        org_id: str,
+        folder_path: str,
+        instance_id: str,
         deleted: bool | None = None,
-        api_preview: str | None = None,
-        preview_api: str | None = None,
         additional_headers: dict[str, str] | None = None,
         request_timeout: float | tuple[int | float, int | float] | None = None,
     ) -> FolderResponse:  # noqa: F405
         """Get folder by path.
 
-        Get a folder at the provided path.
+        Returns the active folder identified by the provided `folder_path`.  Requires the **Viewer**, **Editor**, or **Owner** role in the workspace.  Path matching is case-insensitive, and the response preserves the folder's stored casing. For example, requesting `/docs/reports` returns the folder whose path is `/docs/Reports`.  To retrieve the recycle bin, set `deleted=true` and `folder_path` to `/`. Using `deleted=true` with any other path returns `400 Bad Request`.  Returns `200 OK` with the requested folder. Returns `404 Not Found` if no active folder exists at the requested path.
 
-        :param workspace_id:
+        :param workspace_id:  The UUID of the workspace containing the folders.  The workspace must belong to the Evo instance identified by `instance_id`.
             Format: `uuid`
             Example: `'workspace_id_example'`
-        :param org_id:
+        :param folder_path:  The current absolute path of an active folder, such as `/Projects/Exploration`.  The path must start with `/`, contain no empty, relative, or backslash-separated segments, and be at most 1,520 characters. Each folder-name segment must be at most 100 characters and cannot contain `..`, start or end with a period, or start or end with whitespace.
+            Format: `path`
+            Example: `'/reports/2024'`
+        :param instance_id:  The UUID of the Evo instance containing the workspaces and folders.  For workspace-scoped endpoints, `workspace_id` must identify a workspace in this instance.
             Format: `uuid`
-            Example: `'org_id_example'`
-        :param deleted: (optional) Only show folders that have been deleted.
+            Example: `'instance_id_example'`
+        :param deleted: (optional) Set to `true` only with the root path `/` to return the deleted recycle bin. Other paths return `400 Bad Request`.
             Example: `False`
-        :param api_preview: (optional) Set to \"opt-in\" to be able to use this API.
-            Example: `'api_preview_example'`
-        :param preview_api: (optional) Set to \"opt-in\" to be able to use this API. This header is being deprecated. Please use the API-Preview header.
-            Example: `'preview_api_example'`
         :param additional_headers: (optional) Additional headers to send with the request.
         :param request_timeout: (optional) Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
@@ -346,7 +314,8 @@ class FoldersApi:
         # Prepare the path parameters.
         _path_params = {
             "workspace_id": workspace_id,
-            "org_id": org_id,
+            "folder_path": folder_path,
+            "instance_id": instance_id,
         }
 
         # Prepare the query parameters.
@@ -358,10 +327,6 @@ class FoldersApi:
         _header_params = {
             "Accept": "application/json",
         } | get_header_metadata(__name__)
-        if api_preview is not None:
-            _header_params["API-Preview"] = api_preview
-        if preview_api is not None:
-            _header_params["Preview-API"] = preview_api
         if additional_headers is not None:
             _header_params.update(additional_headers)
 
@@ -374,7 +339,7 @@ class FoldersApi:
 
         return await self.connector.call_api(
             method=RequestMethod.GET,
-            resource_path="/folder/instances/{org_id}/workspaces/{workspace_id}/folders/path{folder_path}",
+            resource_path="/folder/instances/{instance_id}/workspaces/{workspace_id}/folders/path{folder_path}",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,
@@ -386,7 +351,7 @@ class FoldersApi:
     async def list_folders(
         self,
         workspace_id: str,
-        org_id: str,
+        instance_id: str,
         path: str | None = None,
         folder_id: str | None = None,
         deleted: bool | None = None,
@@ -399,53 +364,47 @@ class FoldersApi:
         modified_by: list[str] | None = None,
         created_at: list[str] | None = None,
         modified_at: list[str] | None = None,
-        api_preview: str | None = None,
-        preview_api: str | None = None,
         additional_headers: dict[str, str] | None = None,
         request_timeout: float | tuple[int | float, int | float] | None = None,
     ) -> ListFoldersResponse:  # noqa: F405
-        """List folders.
+        """List folders by workspace
 
-        Get a folder at the provided path/id with its child folders.
+        Returns a folder in the workspace identified by `workspace_id`, with a page of its descendant folders.  Requires the **Viewer**, **Editor**, or **Owner** role in the workspace.  Defaults to the root folder `/`, or use `path` or `folder_id` (or both) to select the folder to list beneath. Use `deleted` to select active or deleted folders and `depth` to limit descendant levels. Combine `name`, `created_by`, `modified_by`, `created_at`, and `modified_at` filters to narrow the results. Use `order_by` to sort and `limit` and `offset` to paginate.  Filtering, sorting, and pagination apply only to the descendants in `results`, not to the selected folder. The selected folder's metadata is always returned at the top level, even when no descendants match.  Returns `200 OK` with the selected folder and a possibly empty page of descendants.  Returns `404 Not Found` if the selected folder does not exist in the workspace.  See the response fields for pagination details.
 
-        :param workspace_id:
+        :param workspace_id:  The UUID of the workspace containing the folders.  The workspace must belong to the Evo instance identified by `instance_id`.
             Format: `uuid`
             Example: `'workspace_id_example'`
-        :param org_id:
+        :param instance_id:  The UUID of the Evo instance containing the workspaces and folders.  For workspace-scoped endpoints, `workspace_id` must identify a workspace in this instance.
             Format: `uuid`
-            Example: `'org_id_example'`
-        :param path: (optional) Path to the folder to list children of.
+            Example: `'instance_id_example'`
+        :param path: (optional)  The selected folder's absolute path, for example `/Projects/Exploration`. Defaults to `/` when neither selector is provided. Matching ignores case; a mismatch with `folder_id` returns `400 Bad Request`.  The path must start with `/`, contain no empty, relative, or backslash-separated segments, and be at most 1,520 characters. Each folder-name segment must be at most 100 characters and cannot contain `..`, start or end with a period, or start or end with whitespace. Invalid paths return `400 Bad Request`; paths exceeding the length limit return `414 URI Too Long`.  Returns `404 Not Found` if no folder exists at the selected path.
             Format: `path`
             Example: `'path_example'`
-        :param folder_id: (optional) ID of the folder to list children of.
+        :param folder_id: (optional)  The selected folder's UUID in this workspace, as an alternative to `path`. Omit both selectors for the root; when both are supplied, the matching rules for `path` apply. Unknown IDs return `404 Not Found`; see `deleted` for deletion-state restrictions.
             Format: `uuid`
             Example: `'folder_id_example'`
-        :param deleted: (optional) Only show folders that have been deleted.
+        :param deleted: (optional)  Defaults to `false` which returns only active folders; `true` returns only deleted folders.  When `true`, must be combined with either `folder_id` of a deleted folder or `path=/`. An active ID or a non-root path without an ID returns `400 Bad Request`. With `false`, a deleted ID returns `410 Gone`. Deleted folders have non-null `deleted_at` and `deleted_by` and retain their last active `path`; descendants and `depth` follow their recycle-bin `parent_ids`.
             Example: `False`
-        :param depth: (optional) Max depth of child folders to return. Must be > 0 when provided.
+        :param depth: (optional)  Maximum descendant levels beneath the selected folder: `1` for immediate children, or omit for all levels. Accepts integers from `1` to `999999`; out-of-range values return `422 Unprocessable Content`. Limits both `results` and `total` before pagination.
             Example: `56`
-        :param limit: (optional) Max number of results per page.
+        :param limit: (optional) Maximum results per page: `1` to `100`, default `100`. The response echoes `limit`; `count` is the number returned. Out-of-range values return `422 Unprocessable Content`.
             Example: `100`
-        :param offset: (optional) Number of results to skip before returning `limit` number of results.
+        :param offset: (optional) Results to skip after sorting: `0` or greater, default `0`. At or beyond `total`, returns an empty page without changing `total`. Negative values return `422 Unprocessable Content`.
             Example: `0`
-        :param order_by: (optional) A comma separated list of fields to order by. The default sort order is ascending; prefix a field with `asc:` or `desc:` to specify its sort order. Defaults to `asc:depth,asc:path,desc:modified_at,asc:folder_id`. Supported fields: `name` (folder name), `path` (full folder path), `modified_at` (last modification time), `created_at` (creation time), `folder_id` (folder identifier), and `depth` (distance from the parent folder).
+        :param order_by: (optional)  Comma-separated sort fields in priority order, optionally prefixed with `asc:` (default) or `desc:`. Defaults to `asc:depth,asc:path,desc:modified_at,asc:folder_id`. Supported fields are `name`, `path`, `modified_at`, `created_at`, `folder_id`, and `depth` (distance from the selected folder). An ascending `folder_id` tie-breaker is appended if omitted. Unknown or repeated fields, empty values, or values over 128 characters return `422 Unprocessable Content`.
             Example: `'order_by_example'`
-        :param name: (optional) Only show folders with a matching name. Supports the operators `eq` for an exact match (the default when no operator is given), `like`, and `ilike` for a pattern match. Also supports the `neq` operator for an exclusion. Patterns use `*` as a wildcard, which can be escaped with a backslash to match a literal `*`.
+        :param name: (optional) Filter by name; omit for no restriction. Supports `eq` (exact match, default), `neq` (exclusion), `like` (case-sensitive pattern), and `ilike` (case-insensitive pattern). Patterns use `*` as a wildcard; escape it with `\\` for a literal `*`. You can provide several names or patterns to match any of them. Names excluded with `neq` are never returned, even if they match another filter. Empty operands, unsupported operators, and invalid lengths return `422 Unprocessable Content`.
             Example: `['[\"reports\"]']`
-        :param created_by: (optional) Filter by folders created by specific users
+        :param created_by: (optional) Filter by creator user ID (UUID format); omit for no restriction or repeat to match any supplied user. Invalid UUIDs return `422 Unprocessable Content`.
             Format: `uuid`
             Example: `['created_by_example']`
-        :param modified_by: (optional) Filter by folders modified by specific users
+        :param modified_by: (optional) Filter by the last modifier's user ID (UUID format); omit for no restriction or repeat to match any supplied user. Invalid UUIDs return `422 Unprocessable Content`.
             Format: `uuid`
             Example: `['modified_by_example']`
-        :param created_at: (optional) Filter by folder creation time. Supports the operators `gte` (on or after) and `lte` (on or before), which must be specified explicitly. Values are ISO 8601 datetimes, e.g. `2026-08-01T00:00:00Z`. A value without a timezone is assumed to be UTC. Provide two values to filter by a range.
+        :param created_at: (optional) Filter by creation time; omit for no restriction. Use `gte:` (on or after) or `lte:` (on or before) with an ISO 8601 datetime; missing timezones default to UTC. Supply up to two values, one per operator, for an inclusive range. Invalid dates, missing or duplicate operators, reversed ranges, or more than two values return `422 Unprocessable Content`.
             Example: `['[\"gte:2026-08-01T00:00:00Z\"]']`
-        :param modified_at: (optional) Filter by folder modification time. Supports the operators `gte` (on or after) and `lte` (on or before), which must be specified explicitly. Values are ISO 8601 datetimes, e.g. `2026-08-01T00:00:00Z`. A value without a timezone is assumed to be UTC. Provide two values to filter by a range.
+        :param modified_at: (optional) Filter by modification time; omit for no restriction. Use `gte:` (on or after) or `lte:` (on or before) with an ISO 8601 datetime; missing timezones default to UTC. Supply up to two values, one per operator, for an inclusive range. Invalid dates, missing or duplicate operators, reversed ranges, or more than two values return `422 Unprocessable Content`.
             Example: `['[\"gte:2026-08-01T00:00:00Z\"]']`
-        :param api_preview: (optional) Set to \"opt-in\" to be able to use this API.
-            Example: `'api_preview_example'`
-        :param preview_api: (optional) Set to \"opt-in\" to be able to use this API. This header is being deprecated. Please use the API-Preview header.
-            Example: `'preview_api_example'`
         :param additional_headers: (optional) Additional headers to send with the request.
         :param request_timeout: (optional) Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
@@ -466,7 +425,7 @@ class FoldersApi:
         # Prepare the path parameters.
         _path_params = {
             "workspace_id": workspace_id,
-            "org_id": org_id,
+            "instance_id": instance_id,
         }
 
         # Prepare the query parameters.
@@ -500,10 +459,6 @@ class FoldersApi:
         _header_params = {
             "Accept": "application/json",
         } | get_header_metadata(__name__)
-        if api_preview is not None:
-            _header_params["API-Preview"] = api_preview
-        if preview_api is not None:
-            _header_params["Preview-API"] = preview_api
         if additional_headers is not None:
             _header_params.update(additional_headers)
 
@@ -522,7 +477,123 @@ class FoldersApi:
 
         return await self.connector.call_api(
             method=RequestMethod.GET,
-            resource_path="/folder/instances/{org_id}/workspaces/{workspace_id}/folders",
+            resource_path="/folder/instances/{instance_id}/workspaces/{workspace_id}/folders",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            collection_formats=_collection_formats,
+            response_types_map=_response_types_map,
+            request_timeout=request_timeout,
+        )
+
+    async def list_folders_by_instance(
+        self,
+        instance_id: str,
+        offset: int | None = None,
+        limit: int | None = None,
+        deleted: bool | None = None,
+        order_by: str | None = None,
+        name: list[str] | None = None,
+        created_by: list[str] | None = None,
+        modified_by: list[str] | None = None,
+        created_at: list[str] | None = None,
+        modified_at: list[str] | None = None,
+        additional_headers: dict[str, str] | None = None,
+        request_timeout: float | tuple[int | float, int | float] | None = None,
+    ) -> ListFoldersByInstanceResponse:  # noqa: F405
+        """List folders by instance
+
+        Returns a page of folders across accessible, non-deleted workspaces in the Evo instance identified by `instance_id`.  Requires the **Viewer**, **Editor**, or **Owner** role in each workspace whose folders are returned.  Use `deleted` to select active or deleted folders, in both cases folders in deleted workspaces will not be returned. Combine `name`, `created_by`, `modified_by`, `created_at`, and `modified_at` filters to narrow the results. Sorting (`order_by`) and pagination (`limit`, `offset`) apply across all included workspaces.  Returns `200 OK` with a page of folders, or an empty `results` array when none are available.  See the response fields for workspace metadata and pagination details.
+
+        :param instance_id:  The UUID of the Evo instance containing the workspaces and folders.  For workspace-scoped endpoints, `workspace_id` must identify a workspace in this instance.
+            Format: `uuid`
+            Example: `'instance_id_example'`
+        :param offset: (optional) Results to skip after sorting: `0` or greater, default `0`. At or beyond `total`, returns an empty page without changing `total`. Negative values return `422 Unprocessable Content`.
+            Example: `0`
+        :param limit: (optional) Maximum results per page: `1` to `100`, default `100`. The response echoes `limit`; `count` is the number returned. Out-of-range values return `422 Unprocessable Content`.
+            Example: `100`
+        :param deleted: (optional)  Defaults to `false` which returns only active folders, including workspace roots; `true` returns only deleted folders, including recycle-bin roots. Roots are subject to the same filters as other folders.  Deleted folders have non-null `deleted_at` and `deleted_by`, retain their last active `path`, and use recycle-bin ancestry in `parent_ids`.
+            Example: `False`
+        :param order_by: (optional) Comma-separated sort fields in priority order, optionally prefixed with `asc:` (default) or `desc:`. Supported fields are `name`, `path`, `modified_at`, `created_at`, and `folder_id`. Defaults to `asc:path,desc:modified_at,asc:folder_id`. An ascending `folder_id` tie-breaker is appended if omitted. Unknown or repeated fields (including `depth`), empty values, or values over 128 characters return `422 Unprocessable Content`.
+            Example: `'order_by_example'`
+        :param name: (optional) Filter by name; omit for no restriction. Supports `eq` (exact match, default), `neq` (exclusion), `like` (case-sensitive pattern), and `ilike` (case-insensitive pattern). Patterns use `*` as a wildcard; escape it with `\\` for a literal `*`. You can provide several names or patterns to match any of them. Names excluded with `neq` are never returned, even if they match another filter. Empty operands, unsupported operators, and invalid lengths return `422 Unprocessable Content`.
+            Example: `['[\"reports\"]']`
+        :param created_by: (optional) Filter by creator user ID (UUID format); omit for no restriction or repeat to match any supplied user. Invalid UUIDs return `422 Unprocessable Content`.
+            Format: `uuid`
+            Example: `['created_by_example']`
+        :param modified_by: (optional) Filter by the last modifier's user ID (UUID format); omit for no restriction or repeat to match any supplied user. Invalid UUIDs return `422 Unprocessable Content`.
+            Format: `uuid`
+            Example: `['modified_by_example']`
+        :param created_at: (optional) Filter by creation time; omit for no restriction. Use `gte:` (on or after) or `lte:` (on or before) with an ISO 8601 datetime; missing timezones default to UTC. Supply up to two values, one per operator, for an inclusive range. Invalid dates, missing or duplicate operators, reversed ranges, or more than two values return `422 Unprocessable Content`.
+            Example: `['[\"gte:2026-08-01T00:00:00Z\"]']`
+        :param modified_at: (optional) Filter by modification time; omit for no restriction. Use `gte:` (on or after) or `lte:` (on or before) with an ISO 8601 datetime; missing timezones default to UTC. Supply up to two values, one per operator, for an inclusive range. Invalid dates, missing or duplicate operators, reversed ranges, or more than two values return `422 Unprocessable Content`.
+            Example: `['[\"gte:2026-08-01T00:00:00Z\"]']`
+        :param additional_headers: (optional) Additional headers to send with the request.
+        :param request_timeout: (optional) Timeout setting for this request. If one number is provided, it will be the
+            total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
+
+        :return: Returns the result object.
+
+        :raise evo.common.exceptions.BadRequestException: If the server responds with HTTP status 400.
+        :raise evo.common.exceptions.UnauthorizedException: If the server responds with HTTP status 401.
+        :raise evo.common.exceptions.ForbiddenException: If the server responds with HTTP status 403.
+        :raise evo.common.exceptions.NotFoundException: If the server responds with HTTP status 404.
+        :raise evo.common.exceptions.BaseTypedError: If the server responds with any other HTTP status between
+            400 and 599, and the body of the response contains a descriptive `type` parameter.
+        :raise evo.common.exceptions.EvoAPIException: If the server responds with any other HTTP status between 400
+            and 599, and the body of the response does not contain a `type` parameter.
+        :raise evo.common.exceptions.UnknownResponseError: For other HTTP status codes with no corresponding response
+            type in `response_types_map`.
+        """
+        # Prepare the path parameters.
+        _path_params = {
+            "instance_id": instance_id,
+        }
+
+        # Prepare the query parameters.
+        _query_params = {}
+        if offset is not None:
+            _query_params["offset"] = offset
+        if limit is not None:
+            _query_params["limit"] = limit
+        if deleted is not None:
+            _query_params["deleted"] = deleted
+        if order_by is not None:
+            _query_params["order_by"] = order_by
+        if name is not None:
+            _query_params["name"] = name
+        if created_by is not None:
+            _query_params["created_by"] = created_by
+        if modified_by is not None:
+            _query_params["modified_by"] = modified_by
+        if created_at is not None:
+            _query_params["created_at"] = created_at
+        if modified_at is not None:
+            _query_params["modified_at"] = modified_at
+
+        # Prepare the header parameters.
+        _header_params = {
+            "Accept": "application/json",
+        } | get_header_metadata(__name__)
+        if additional_headers is not None:
+            _header_params.update(additional_headers)
+
+        # Define the collection formats.
+        _collection_formats = {
+            "name": "multi",
+            "created_by": "multi",
+            "modified_by": "multi",
+            "created_at": "multi",
+            "modified_at": "multi",
+        }
+
+        _response_types_map = {
+            "200": ListFoldersByInstanceResponse,  # noqa: F405
+        }
+
+        return await self.connector.call_api(
+            method=RequestMethod.GET,
+            resource_path="/folder/instances/{instance_id}/folders",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,
@@ -535,32 +606,26 @@ class FoldersApi:
         self,
         folder_id: str,
         workspace_id: str,
-        org_id: str,
+        instance_id: str,
         deleted: bool | None = None,
-        api_preview: str | None = None,
-        preview_api: str | None = None,
         additional_headers: dict[str, str] | None = None,
         request_timeout: float | tuple[int | float, int | float] | None = None,
     ) -> FolderResponse:  # noqa: F405
         """Restore a folder
 
-        Restores a previously deleted folder.
+        Restores the folder identified by `folder_id` to an active state.  Requires the **Editor** or **Owner** role in the workspace.  Set the `deleted` query parameter to `false` to restore the folder.  The API restores the folder and the descendants deleted with it, preserving their IDs and clearing their deletion fields. Descendants deleted separately remain in the recycle bin. The API restores the folder at its last active path and creates any missing parent folders as new folders with new IDs; it does not restore the deleted parents.   The API returns the restored folder with `200 OK`, or the unchanged folder if it is already active. If missing parent folders are created, the API returns the restored folder with `201 CREATED`.  If an active sibling has the same name, compared without regard to case, the API automatically renames the restored folder. It appends the first available suffix from ` (1)` through ` (99)` to the restored folder's stored name, preserving its casing, and updates the folder's `modified_at` and `modified_by` fields. The automatic rename updates restored descendants' paths but not their `modified_at` or `modified_by` values. The API returns `303 SEE OTHER` with the renamed folder in the response body and no `Location` header.  If all 99 suffixes are occupied, the API returns `409 CONFLICT` with the existing folder's `folder_path` and `existing_id`. If the first available name would exceed the folder name or path length limits, including a descendant's path, the API returns `414 URI TOO LONG`.
 
-        :param folder_id:
+        :param folder_id: The UUID of the folder to restore in the specified workspace.
             Format: `uuid`
             Example: `'folder_id_example'`
-        :param workspace_id:
+        :param workspace_id:  The UUID of the workspace containing the folders.  The workspace must belong to the Evo instance identified by `instance_id`.
             Format: `uuid`
             Example: `'workspace_id_example'`
-        :param org_id:
+        :param instance_id:  The UUID of the Evo instance containing the workspaces and folders.  For workspace-scoped endpoints, `workspace_id` must identify a workspace in this instance.
             Format: `uuid`
-            Example: `'org_id_example'`
-        :param deleted: (optional) Only show folders that have been deleted.
+            Example: `'instance_id_example'`
+        :param deleted: (optional) You must set `deleted=false` to restore the folder. Omitting it or setting it to `true` returns `400 Bad Request`. An invalid boolean value returns `422 Unprocessable Content`.
             Example: `True`
-        :param api_preview: (optional) Set to \"opt-in\" to be able to use this API.
-            Example: `'api_preview_example'`
-        :param preview_api: (optional) Set to \"opt-in\" to be able to use this API. This header is being deprecated. Please use the API-Preview header.
-            Example: `'preview_api_example'`
         :param additional_headers: (optional) Additional headers to send with the request.
         :param request_timeout: (optional) Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
@@ -582,7 +647,7 @@ class FoldersApi:
         _path_params = {
             "folder_id": folder_id,
             "workspace_id": workspace_id,
-            "org_id": org_id,
+            "instance_id": instance_id,
         }
 
         # Prepare the query parameters.
@@ -594,10 +659,6 @@ class FoldersApi:
         _header_params = {
             "Accept": "application/json",
         } | get_header_metadata(__name__)
-        if api_preview is not None:
-            _header_params["API-Preview"] = api_preview
-        if preview_api is not None:
-            _header_params["Preview-API"] = preview_api
         if additional_headers is not None:
             _header_params.update(additional_headers)
 
@@ -612,7 +673,7 @@ class FoldersApi:
 
         return await self.connector.call_api(
             method=RequestMethod.POST,
-            resource_path="/folder/instances/{org_id}/workspaces/{workspace_id}/folders/{folder_id}",
+            resource_path="/folder/instances/{instance_id}/workspaces/{workspace_id}/folders/{folder_id}",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,
@@ -624,35 +685,29 @@ class FoldersApi:
     async def summarize_folders(
         self,
         workspace_id: str,
-        org_id: str,
+        instance_id: str,
         offset: int | None = None,
         limit: int | None = None,
         deleted: bool | None = None,
-        api_preview: str | None = None,
-        preview_api: str | None = None,
         additional_headers: dict[str, str] | None = None,
         request_timeout: float | tuple[int | float, int | float] | None = None,
     ) -> ListFoldersSummaryResponse:  # noqa: F405
-        """Summarize folders.
+        """Summarize folders by workspace
 
-        Get a summary of folders in this workspace.
+        Returns a page of folder summaries in the workspace identified by `workspace_id`.  Requires the **Viewer**, **Editor**, or **Owner** role in the workspace.  Use `deleted` to select active or deleted folders. Use `limit` and `offset` to paginate.  A folder summary identifies a folder and its location without returning full folder metadata. Unlike the list endpoint, summaries cover the whole workspace rather than a selected folder's descendants.  Returns `200 OK` with a page of folder summaries, or an empty `results` array when no folders are available on the requested page.
 
-        :param workspace_id:
+        :param workspace_id:  The UUID of the workspace containing the folders.  The workspace must belong to the Evo instance identified by `instance_id`.
             Format: `uuid`
             Example: `'workspace_id_example'`
-        :param org_id:
+        :param instance_id:  The UUID of the Evo instance containing the workspaces and folders.  For workspace-scoped endpoints, `workspace_id` must identify a workspace in this instance.
             Format: `uuid`
-            Example: `'org_id_example'`
-        :param offset: (optional) Number of results to skip before returning `limit` number of results.
+            Example: `'instance_id_example'`
+        :param offset: (optional) Results to skip after sorting: `0` or greater, default `0`. At or beyond `total`, returns an empty page without changing `total`. Negative values return `422 Unprocessable Content`.
             Example: `0`
-        :param limit: (optional) Max number of results per page.
+        :param limit: (optional) Maximum results per page: `1` to `10000`, default `100`. The response echoes `limit`; `count` is the number returned. Out-of-range values return `422 Unprocessable Content`.
             Example: `100`
-        :param deleted: (optional) Only show folders that have been deleted.
+        :param deleted: (optional) Defaults to `false` which returns only active folders, including workspace roots; `true` returns only deleted folders, including recycle-bin roots. Applies to both `results` and `total`. Deleted folders retain their last active `path`. Summary entries omit deletion metadata; the `deleted` query parameter identifies the deletion state of every returned folder. Invalid boolean values return `422 Unprocessable Content`.
             Example: `False`
-        :param api_preview: (optional) Set to \"opt-in\" to be able to use this API.
-            Example: `'api_preview_example'`
-        :param preview_api: (optional) Set to \"opt-in\" to be able to use this API. This header is being deprecated. Please use the API-Preview header.
-            Example: `'preview_api_example'`
         :param additional_headers: (optional) Additional headers to send with the request.
         :param request_timeout: (optional) Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
@@ -673,7 +728,7 @@ class FoldersApi:
         # Prepare the path parameters.
         _path_params = {
             "workspace_id": workspace_id,
-            "org_id": org_id,
+            "instance_id": instance_id,
         }
 
         # Prepare the query parameters.
@@ -689,10 +744,6 @@ class FoldersApi:
         _header_params = {
             "Accept": "application/json",
         } | get_header_metadata(__name__)
-        if api_preview is not None:
-            _header_params["API-Preview"] = api_preview
-        if preview_api is not None:
-            _header_params["Preview-API"] = preview_api
         if additional_headers is not None:
             _header_params.update(additional_headers)
 
@@ -705,7 +756,85 @@ class FoldersApi:
 
         return await self.connector.call_api(
             method=RequestMethod.GET,
-            resource_path="/folder/instances/{org_id}/workspaces/{workspace_id}/folders/summary",
+            resource_path="/folder/instances/{instance_id}/workspaces/{workspace_id}/folders/summary",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            collection_formats=_collection_formats,
+            response_types_map=_response_types_map,
+            request_timeout=request_timeout,
+        )
+
+    async def summarize_folders_by_instance(
+        self,
+        instance_id: str,
+        offset: int | None = None,
+        limit: int | None = None,
+        deleted: bool | None = None,
+        additional_headers: dict[str, str] | None = None,
+        request_timeout: float | tuple[int | float, int | float] | None = None,
+    ) -> ListFoldersSummaryByInstanceResponse:  # noqa: F405
+        """Summarize folders by instance
+
+        Returns a page of folder summaries across accessible, non-deleted workspaces in the Evo instance identified by `instance_id`.  Requires the **Viewer**, **Editor**, or **Owner** role in each workspace whose folders are returned.  Use `deleted` to select active or deleted folders. Use `limit` and `offset` to paginate across all included workspaces.  A folder summary identifies a folder, its location, and its owning workspace without returning full folder metadata.  Returns `200 OK` with a page of folder summaries, or an empty `results` array when no folders are available on the requested page.
+
+        :param instance_id:  The UUID of the Evo instance containing the workspaces and folders.  For workspace-scoped endpoints, `workspace_id` must identify a workspace in this instance.
+            Format: `uuid`
+            Example: `'instance_id_example'`
+        :param offset: (optional) Results to skip after sorting: `0` or greater, default `0`. At or beyond `total`, returns an empty page without changing `total`. Negative values return `422 Unprocessable Content`.
+            Example: `0`
+        :param limit: (optional) Maximum results per page: `1` to `10000`, default `100`. The response echoes `limit`; `count` is the number returned. Out-of-range values return `422 Unprocessable Content`.
+            Example: `100`
+        :param deleted: (optional) Defaults to `false` which returns only active folders, including workspace roots; `true` returns only deleted folders, including recycle-bin roots. Applies to both `results` and `total`. Deleted folders retain their last active `path`. Summary entries omit deletion metadata; the `deleted` query parameter identifies the deletion state of every returned folder. Invalid boolean values return `422 Unprocessable Content`.
+            Example: `False`
+        :param additional_headers: (optional) Additional headers to send with the request.
+        :param request_timeout: (optional) Timeout setting for this request. If one number is provided, it will be the
+            total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
+
+        :return: Returns the result object.
+
+        :raise evo.common.exceptions.BadRequestException: If the server responds with HTTP status 400.
+        :raise evo.common.exceptions.UnauthorizedException: If the server responds with HTTP status 401.
+        :raise evo.common.exceptions.ForbiddenException: If the server responds with HTTP status 403.
+        :raise evo.common.exceptions.NotFoundException: If the server responds with HTTP status 404.
+        :raise evo.common.exceptions.BaseTypedError: If the server responds with any other HTTP status between
+            400 and 599, and the body of the response contains a descriptive `type` parameter.
+        :raise evo.common.exceptions.EvoAPIException: If the server responds with any other HTTP status between 400
+            and 599, and the body of the response does not contain a `type` parameter.
+        :raise evo.common.exceptions.UnknownResponseError: For other HTTP status codes with no corresponding response
+            type in `response_types_map`.
+        """
+        # Prepare the path parameters.
+        _path_params = {
+            "instance_id": instance_id,
+        }
+
+        # Prepare the query parameters.
+        _query_params = {}
+        if offset is not None:
+            _query_params["offset"] = offset
+        if limit is not None:
+            _query_params["limit"] = limit
+        if deleted is not None:
+            _query_params["deleted"] = deleted
+
+        # Prepare the header parameters.
+        _header_params = {
+            "Accept": "application/json",
+        } | get_header_metadata(__name__)
+        if additional_headers is not None:
+            _header_params.update(additional_headers)
+
+        # Define the collection formats.
+        _collection_formats = {}
+
+        _response_types_map = {
+            "200": ListFoldersSummaryByInstanceResponse,  # noqa: F405
+        }
+
+        return await self.connector.call_api(
+            method=RequestMethod.GET,
+            resource_path="/folder/instances/{instance_id}/folders/summary",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,
@@ -718,32 +847,26 @@ class FoldersApi:
         self,
         folder_id: str,
         workspace_id: str,
-        org_id: str,
+        instance_id: str,
         folder_update_request: FolderUpdateRequest,  # noqa: F405
-        api_preview: str | None = None,
-        preview_api: str | None = None,
         additional_headers: dict[str, str] | None = None,
         request_timeout: float | tuple[int | float, int | float] | None = None,
     ) -> FolderResponse:  # noqa: F405
         """Update a folder
 
-        Updates a folder's details.
+        Renames or moves a folder, or does both, in one request.  Requires the **Editor** or **Owner** role in the workspace.  Provide `name` to rename the folder. Provide `parent_folder_path`, `parent_folder_id` (or both) to move it within the workspace. When you provide only the `parent_folder_path`, the API creates any missing parent folders. Set it to `/` to move the folder to the workspace root. Leave `name` unset to keep the name, or both parent fields unset to keep the parent. The API treats `null` fields as omitted.  Renaming or moving a folder also updates its descendants' paths and parent IDs, but leaves their `modified_at` and `modified_by` values unchanged. The workspace root and recycle-bin root cannot be moved or renamed.  When moving a folder, choose a parent outside the folder’s own subtree to avoid creating a circular hierarchy. For example, `/Projects/Exploration/Surveys` identifies a `Surveys` folder inside `Exploration`, under `Projects`. Moving `/Projects` under `/Projects/Exploration/Surveys` would make Projects its own descendant, so the API returns `400 BAD REQUEST`.  :::warning  Keep the resulting folder path and each descendant's path within **1,520 characters**, including separators. The API returns `414 URI TOO LONG` if any path would exceed this limit.  :::  The API returns the updated folder with `200 OK`, or `201 CREATED` if it created missing parent folders. If the request makes no change, including an empty `{}` body, the API returns `204 NO CONTENT` without a body.  If another active folder already occupies the target path, the API returns `409 CONFLICT` with its `folder_path` and `existing_id`. Name comparisons are case-insensitive.
 
-        :param folder_id:
+        :param folder_id: The UUID of the folder in the workspace.
             Format: `uuid`
             Example: `'folder_id_example'`
-        :param workspace_id:
+        :param workspace_id:  The UUID of the workspace containing the folders.  The workspace must belong to the Evo instance identified by `instance_id`.
             Format: `uuid`
             Example: `'workspace_id_example'`
-        :param org_id:
+        :param instance_id:  The UUID of the Evo instance containing the workspaces and folders.  For workspace-scoped endpoints, `workspace_id` must identify a workspace in this instance.
             Format: `uuid`
-            Example: `'org_id_example'`
+            Example: `'instance_id_example'`
         :param folder_update_request:
-            Example: `endpoints.FolderUpdateRequest()`
-        :param api_preview: (optional) Set to \"opt-in\" to be able to use this API.
-            Example: `'api_preview_example'`
-        :param preview_api: (optional) Set to \"opt-in\" to be able to use this API. This header is being deprecated. Please use the API-Preview header.
-            Example: `'preview_api_example'`
+            Example: `{"name":"Surveys","parent_folder_path":"/Projects/Exploration"}`
         :param additional_headers: (optional) Additional headers to send with the request.
         :param request_timeout: (optional) Timeout setting for this request. If one number is provided, it will be the
             total request timeout. It can also be a pair (tuple) of (connection, read) timeouts.
@@ -765,7 +888,7 @@ class FoldersApi:
         _path_params = {
             "folder_id": folder_id,
             "workspace_id": workspace_id,
-            "org_id": org_id,
+            "instance_id": instance_id,
         }
 
         # Prepare the header parameters.
@@ -773,10 +896,6 @@ class FoldersApi:
             "Content-Type": "application/json",
             "Accept": "application/json",
         } | get_header_metadata(__name__)
-        if api_preview is not None:
-            _header_params["API-Preview"] = api_preview
-        if preview_api is not None:
-            _header_params["Preview-API"] = preview_api
         if additional_headers is not None:
             _header_params.update(additional_headers)
 
@@ -791,7 +910,7 @@ class FoldersApi:
 
         return await self.connector.call_api(
             method=RequestMethod.PATCH,
-            resource_path="/folder/instances/{org_id}/workspaces/{workspace_id}/folders/{folder_id}",
+            resource_path="/folder/instances/{instance_id}/workspaces/{workspace_id}/folders/{folder_id}",
             path_params=_path_params,
             header_params=_header_params,
             body=folder_update_request,
