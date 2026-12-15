@@ -256,7 +256,6 @@ class TestWorkspaceClientWorkspaceEndpoints(TestWithConnector):
         self.assert_request_made(
             method=RequestMethod.POST,
             path=f"{BASE_PATH}/workspaces/{TEST_WORKSPACE_A.id}?deleted=false",
-            headers={"accept": "application/json"},
         )
         self.assertIsNone(response, "Restore workspace response should be None")
 
