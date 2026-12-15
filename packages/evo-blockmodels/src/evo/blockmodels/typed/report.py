@@ -680,7 +680,6 @@ class Report:
             bm_id=str(block_model_uuid),
             create_report_specification=spec,
             run_now=data.run_now,
-            additional_headers=client._preview_headers(),
         )
 
         fb.progress(1.0, "Report specification created")
@@ -770,7 +769,6 @@ class Report:
             bm_id=str(self._block_model_uuid),
             update_report_specification=spec,
             run_now=run_now,
-            additional_headers=client._preview_headers(),
         )
 
     async def run(self, version_uuid: UUID | None = None, fb: IFeedback = NoFeedback) -> ReportResult:
@@ -797,7 +795,6 @@ class Report:
             org_id=str(environment.org_id),
             bm_id=str(self._block_model_uuid),
             reporting_job_spec=job_spec,
-            additional_headers=client._preview_headers(),
         )
 
         fb.progress(0.5, "Fetching result...")
@@ -809,7 +806,6 @@ class Report:
             workspace_id=str(environment.workspace_id),
             org_id=str(environment.org_id),
             bm_id=str(self._block_model_uuid),
-            additional_headers=client._preview_headers(),
         )
 
         fb.progress(1.0, "Report complete")
@@ -853,7 +849,6 @@ class Report:
                 org_id=str(environment.org_id),
                 bm_id=str(self._block_model_uuid),
                 limit=1,
-                additional_headers=client._preview_headers(),
             )
 
             if results_list.results:
@@ -865,7 +860,6 @@ class Report:
                     workspace_id=str(environment.workspace_id),
                     org_id=str(environment.org_id),
                     bm_id=str(self._block_model_uuid),
-                    additional_headers=client._preview_headers(),
                 )
 
                 fb.progress(1.0, "Result fetched")
@@ -902,7 +896,6 @@ class Report:
             org_id=str(environment.org_id),
             bm_id=str(self._block_model_uuid),
             limit=limit,
-            additional_headers=client._preview_headers(),
         )
 
         fb.progress(0.5, f"Fetching {len(results_list.results)} results...")
@@ -916,7 +909,6 @@ class Report:
                 workspace_id=str(environment.workspace_id),
                 org_id=str(environment.org_id),
                 bm_id=str(self._block_model_uuid),
-                additional_headers=client._preview_headers(),
             )
             results.append(ReportResult._from_api_result(result))
             fb.progress(0.5 + 0.5 * (i + 1) / len(results_list.results), f"Fetched {i + 1}/{len(results_list.results)}")

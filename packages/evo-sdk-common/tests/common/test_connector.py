@@ -75,6 +75,33 @@ class TestAPIConnector(TestWithConnector):
         super().setUp()
         self.transport.request.return_value = MockResponse(status_code=200)
 
+    async def test_preview_header_precedence_and_isolation(self) -> None:
+        self.authorizer.get_default_headers.side_effect = None
+        self.authorizer.get_default_headers.return_value = self.authorizer.default_headers
+        defaults = {"Api-Preview": "default", "X-Example": "keep"}
+        connector = APIConnector(self.connector.base_url, self.transport, self.authorizer, additional_headers=defaults)
+        flags = ["first", "second", "first"]
+        client = connector.with_preview_flags(flags)
+        flags.clear()
+        self.assertIs(client.without_preview_flags(), connector)
+        self.assertIs(client.transport, connector.transport)
+        for target, headers, expected in (
+            (client, {}, "first, second"),
+            (client, {"api-preview": "override"}, "override"),
+            (connector, {}, "default"),
+            (client, {}, "first, second"),
+        ):
+            with self.subTest(expected=expected):
+                await target.call_api(RequestMethod.GET, "", header_params=headers, response_types_map={"200": bytes})
+                self.assert_request_made(RequestMethod.GET, headers={"API-Preview": expected, "X-Example": "keep"})
+        self.assertEqual(defaults, {"Api-Preview": "default", "X-Example": "keep"})
+        self.assertNotIn("API-Preview", self.authorizer.default_headers)
+
+    def test_preview_flags_must_be_individual_http_tokens(self) -> None:
+        for invalid in ("", "two flags", "first,second", "flag\r\n", ["valid", ""]):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "HTTP token"):
+                self.connector.with_preview_flags(invalid)
+
     async def test_open(self) -> None:
         """Test that the connector opens the transport when opened."""
         self.transport.open.assert_not_called()

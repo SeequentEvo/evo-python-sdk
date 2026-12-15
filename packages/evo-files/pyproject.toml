@@ -10,7 +10,7 @@ authors = [
 ]
 
 dependencies = [
-    "evo-sdk-common>=0.7.1",
+    "evo-sdk-common>=0.8.0",
     "pydantic>=2,<3",
 ]
 
@@ -21,8 +21,8 @@ Homepage = "https://www.seequent.com/"
 Documentation = "https://developer.seequent.com/"
 
 [project.optional-dependencies]
-aiohttp = ["evo-sdk-common[aiohttp]>=0.7.1"]
-notebooks = ["evo-sdk-common[notebooks]>=0.7.1"]
+aiohttp = ["evo-sdk-common[aiohttp]>=0.8.0"]
+notebooks = ["evo-sdk-common[notebooks]>=0.8.0"]
 
 [dependency-groups]
 # Dev dependencies. The version is left unspecified so the latest is installed.

@@ -508,6 +508,23 @@ class TestJobClientPreview(TestWithConnector):
         self.assertEqual(TEST_TOPIC, job.topic)
         self.assertEqual(TEST_TASK, job.task)
 
+    async def test_submit_retains_named_flags_for_job_lifecycle(self) -> None:
+        flags = ["task-preview"]
+        with self.transport.set_http_response(303, headers={"Location": self.job_url}):
+            job = await JobClient.submit(
+                self.connector, TEST_ORG.id, TEST_TOPIC, TEST_TASK, {}, preview=True, preview_flags=flags
+            )
+        flags.clear()
+        with self.transport.set_http_response(200, json.dumps(load_test_data("job-response-succeeded.json"))):
+            await job.get_status()
+            await job.get_results()
+        with self.transport.set_http_response(204):
+            await job.cancel()
+        self.assertEqual(
+            ["opt-in, task-preview"] * 4,
+            [call.kwargs["headers"].get("API-Preview") for call in self.transport.request.await_args_list],
+        )
+
     async def test_submit_with_preview(self) -> None:
         """Test that a job can be submitted with preview header."""
         with self.transport.set_http_response(status_code=303, headers={"Location": self.job_url}):

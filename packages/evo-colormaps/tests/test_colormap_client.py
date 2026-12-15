@@ -47,6 +47,16 @@ class TestColormapApiClient(TestWithConnector):
         )
         self.assertIsInstance(client, ColormapAPIClient)
 
+    async def test_get_colormap_with_preview(self) -> None:
+        client = ColormapAPIClient(self.environment, self.connector, preview_flags="colors-preview")
+        with self.transport.set_http_response(200, json.dumps(load_test_data("continuous_colormap_response.json"))):
+            await client.get_colormap_by_id(UUID(int=6))
+        self.assert_request_made(
+            RequestMethod.GET,
+            f"{self.base_path}/colormaps/{UUID(int=6)}",
+            headers={"Accept": "application/json", "API-Preview": "colors-preview"},
+        )
+
     async def test_check_service_health(self) -> None:
         """Test service health check implementation."""
         with mock.patch("evo.colormaps.client.get_service_health", spec_set=True) as mock_get_service_health:

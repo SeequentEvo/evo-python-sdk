@@ -8,7 +8,7 @@ from evo.blockmodels import BlockModelAPIClient
 from evo.blockmodels.data import ListingVersion, RegularGridDefinition
 from evo.blockmodels.endpoints.models import MissingColumnPolicy
 from evo.blockmodels.endpoints.models import UnitType as EndpointUnitType
-from evo.common import Environment
+from evo.common import Environment, StaticContext
 from evo.common.test_tools import (
     BASE_URL,
     ORG,
@@ -207,6 +207,14 @@ class TestListBlockModels(TestWithConnector, TestWithStorage):
 
         self.assertEqual(len(result), 1)
         self.assertIs(captured_units[0].unit_type, EndpointUnitType.UNKNOWN)
+
+    async def test_named_flags_compose_with_positional_preview(self) -> None:
+        context = StaticContext.from_environment(self.environment, self.connector)
+        client = BlockModelAPIClient.from_context(context, True, preview_flags=["tags", "opt-in"])
+        page = {"count": 0, "limit": 100, "offset": 0, "results": [], "total": 0, "referenced_units": []}
+        with self.transport.set_http_response(200, json.dumps(page)):
+            await client.list_versions(uuid4())
+        self.assertEqual("opt-in, tags", self.transport.request.call_args.kwargs["headers"]["API-Preview"])
 
     async def test_list_versions_with_preview_sends_header(self) -> None:
         bm_id = uuid.uuid4()

@@ -15,7 +15,8 @@ import datetime
 import functools
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from copy import copy
 from enum import Enum
 from inspect import isclass
 from types import GenericAlias, NoneType, TracebackType, UnionType
@@ -51,6 +52,16 @@ __all__ = [
 
 T = TypeVar("T")
 P = ParamSpec("P")
+_HTTP_TOKEN = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+
+
+def _normalize_preview_flags(flags: Sequence[str], *, preview: bool) -> tuple[str, ...]:
+    values = (flags,) if isinstance(flags, str) else tuple(flags)
+    if preview:
+        values = ("opt-in", *values)
+    if any(not isinstance(flag, str) or not _HTTP_TOKEN.fullmatch(flag) for flag in values):
+        raise ValueError("Each preview flag must be a non-empty HTTP token")
+    return tuple(dict.fromkeys(values))
 
 
 def retry_on_auth_error(func):  # No type annotation to prevent hiding the signature of the decorated function.
@@ -114,6 +125,29 @@ class APIConnector:
         self._transport = transport
         self._authorizer = authorizer
         self._additional_headers = additional_headers
+        self._preview_header: str | None = None
+        self._original: APIConnector | None = None
+
+    def with_preview_flags(self, preview_flags: Sequence[str] = (), *, preview: bool = False) -> APIConnector:
+        """Return a client-local connector sharing the transport and authorizer.
+
+        :param preview_flags: One flag or a sequence of flags for every API request. An empty sequence
+            leaves the connector unchanged. Explicit request headers take precedence over client flags,
+            which take precedence over the connector's additional headers.
+        :param preview: Include the legacy ``opt-in`` flag before any named flags.
+        :raises ValueError: If a flag is not a non-empty HTTP token.
+        """
+        flags = _normalize_preview_flags(preview_flags, preview=preview)
+        if not flags:
+            return self
+        scoped = copy(self)
+        scoped._original = self.without_preview_flags()
+        scoped._preview_header = ", ".join(flags)
+        return scoped
+
+    def without_preview_flags(self) -> APIConnector:
+        """Return the original connector for contexts shared with other service clients."""
+        return self._original if self._original is not None else self
 
     @property
     def base_url(self) -> str:
@@ -194,14 +228,21 @@ class APIConnector:
         resource_url = self._encode_url_parameters(resource_path, path_params, query_params, collection_formats)
 
         # Process request headers.
-        headers = await self._authorizer.get_default_headers()
+        # An authorizer may reuse its defaults across clients. Only mutate request-local headers.
+        headers = HTTPHeaderDict(await self._authorizer.get_default_headers())
         headers.update(self._additional_headers)
+        # HTTPHeaderDict appends repeated values, but a preview selection replaces the previous one.
+        if self._preview_header is not None:
+            headers.pop("API-Preview", None)
+            headers["API-Preview"] = self._preview_header
         if header_params is not None:
             specified_headers = set()  # So we make sure each header is only overridden once.
             for key, value in self._parameters_to_tuples(header_params, collection_formats):
                 if key in specified_headers or isinstance(value, list):
                     raise RuntimeError(f"Multiple values not supported in header '{key}'")
                 else:
+                    if key.lower() == "api-preview":
+                        headers.pop("API-Preview", None)
                     headers[key] = value
                     specified_headers.add(key)
 

@@ -44,30 +44,40 @@ __all__ = ["ObjectAPIClient"]
 
 
 class ObjectAPIClient(BaseAPIClient):
-    def __init__(self, environment: Environment, connector: APIConnector, cache: ICache | None = None) -> None:
+    def __init__(
+        self,
+        environment: Environment,
+        connector: APIConnector,
+        cache: ICache | None = None,
+        *,
+        preview_flags: Sequence[str] = (),
+    ) -> None:
         """
         :param environment: The target Evo environment, providing org and workspace IDs.
         :param connector: The API connector to use for making API calls.
         :param cache: An optional cache to use for data downloads.
+        :param preview_flags: One flag or a sequence of flags for every Object API request, including reads
+            and writes. No flags are added by default. Direct storage transfers are unaffected.
         """
-        super().__init__(environment, connector)
-        self._stages_api = StagesApi(connector=connector)
-        self._objects_api = ObjectsApi(connector=connector)
-        self._metadata_api = MetadataApi(connector=connector)
+        super().__init__(environment, connector, preview_flags=preview_flags)
+        self._stages_api = StagesApi(connector=self._connector)
+        self._objects_api = ObjectsApi(connector=self._connector)
+        self._metadata_api = MetadataApi(connector=self._connector)
         self._cache = cache
 
     @classmethod
-    def from_context(cls, context: IContext) -> ObjectAPIClient:
-        """Create a ObjectAPIClient from the given context.
+    def from_context(cls, context: IContext, *, preview_flags: Sequence[str] = ()) -> ObjectAPIClient:
+        """Create an ObjectAPIClient from the given context.
 
         The context must have a hub_url, org_id, and workspace_id set.
 
         :param context: The context to create the client from.
-        :return: A ObjectAPIClient instance.
+        :param preview_flags: One flag or a sequence of flags for every Object API request.
+        :return: An ObjectAPIClient instance.
         """
         return cls(
             environment=context.get_environment(),
-            connector=context.get_connector(),
+            connector=context.get_connector().with_preview_flags(preview_flags),
             cache=context.get_cache(),
         )
 

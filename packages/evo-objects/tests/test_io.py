@@ -15,7 +15,7 @@ from uuid import UUID
 
 from data import load_test_data
 from evo.common.test_tools import TestWithConnector, TestWithDownloadHandler, TestWithUploadHandler
-from evo.objects import ObjectDataDownload, ObjectDataUpload, ObjectMetadata
+from evo.objects import ObjectAPIClient, ObjectDataDownload, ObjectDataUpload, ObjectMetadata
 
 # The test data for these tests does need to be real parquet data, we just need enough content to test
 # chunked upload and download.
@@ -77,6 +77,22 @@ class TestObjectDataDownload(TestWithConnector, TestWithDownloadHandler):
         ):
             second = await self.download.get_download_url()
         self.assertEqual(get_object_response["links"]["data"][1]["download_url"], second)
+
+    async def test_preview_is_used_for_url_renewal_but_not_storage(self) -> None:
+        client = ObjectAPIClient(self.environment, self.connector, preview_flags="example")
+        response = load_test_data("get_object.json")
+        response["links"]["data"][1]["download_url"] = INITIAL_URL
+        with self.transport.set_http_response(200, json.dumps(response)):
+            obj = await client.download_object_by_id(UUID(response["object_id"]))
+        (download,) = obj.prepare_data_download([DATA_NAME])
+        self.transport.request.reset_mock()
+        await download.download_to_path(self.cache.root / "preview.parquet", self.transport)
+        self.assert_download_requests(INITIAL_URL)
+        for call in self.transport.request.await_args_list:
+            self.assertNotIn("API-Preview", call.kwargs["headers"])
+        with self.transport.set_http_response(200, json.dumps(response)):
+            await download.get_download_url()
+        self.assertEqual("example", self.transport.request.call_args.kwargs["headers"]["API-Preview"])
 
     async def test_download_to_path(self) -> None:
         dest = self.cache.root / "test_download_to_path.parquet"

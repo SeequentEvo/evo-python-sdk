@@ -37,6 +37,17 @@ class TestFileApiClient(TestWithConnector):
         )
         self.assertIsInstance(client, FileAPIClient)
 
+    async def test_list_files_with_preview(self) -> None:
+        context = StaticContext.from_environment(self.environment, self.connector)
+        client = FileAPIClient.from_context(context, preview_flags="files-preview")
+        with self.transport.set_http_response(200, json.dumps(load_test_data("list_files_empty.json"))):
+            await client.list_files()
+        self.assert_request_made(
+            RequestMethod.GET,
+            f"{self.base_path}/files?limit=5000&offset=0&deleted=False",
+            headers={"Accept": "application/json", "API-Preview": "files-preview"},
+        )
+
     async def test_check_service_health(self) -> None:
         """Test service health check implementation"""
         with mock.patch("evo.files.client.get_service_health", spec_set=True) as mock_get_service_health:

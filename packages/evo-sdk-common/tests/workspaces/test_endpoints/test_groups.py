@@ -12,7 +12,7 @@
 import json
 from uuid import UUID
 
-from evo.common import RequestMethod
+from evo.common import RequestMethod, StaticContext
 from evo.common.test_tools import TestWithConnector
 from evo.common.utils import get_header_metadata
 from evo.workspaces import ImsGroup, ImsGroupDetail, ImsUser, WorkspaceAPIClient
@@ -37,6 +37,18 @@ class TestWorkspaceClientGroupEndpoints(TestWithConnector):
         super().setUp()
         self.workspace_client = WorkspaceAPIClient(connector=self.connector, org_id=ORG_UUID)
         self.setup_universal_headers(get_header_metadata(WorkspaceAPIClient.__module__))
+
+    async def test_per_call_preview_overrides_client_for_one_request(self) -> None:
+        context = StaticContext(connector=self.connector, org_id=ORG_UUID)
+        client = WorkspaceAPIClient.from_context(context, preview_flags="workspace-preview")
+        with self.transport.set_http_response(200, json.dumps(load_test_data("ims_groups.json"))):
+            for override, expected in ((None, "workspace-preview"), ("opt-in", "opt-in"), (None, "workspace-preview")):
+                await client.list_ims_groups(api_preview=override)
+                self.assert_request_made(
+                    RequestMethod.GET,
+                    f"{BASE_PATH}/ims/groups",
+                    headers={"Accept": "application/json", "API-Preview": expected},
+                )
 
     async def test_get_ims_users(self) -> None:
         content = load_test_data("ims_users.json")

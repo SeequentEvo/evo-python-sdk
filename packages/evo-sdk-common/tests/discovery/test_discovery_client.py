@@ -78,6 +78,14 @@ class TestDiscoveryAPIClient(TestWithConnector):
         self.discovery_client = DiscoveryAPIClient(self.connector)
         self.transport.request.return_value = MockResponse(status_code=500)
 
+    async def test_list_organizations_with_preview(self) -> None:
+        client = DiscoveryAPIClient(self.connector, preview_flags="discovery-preview")
+        with self.transport.set_http_response(200, json.dumps(load_test_data("successful_service_discovery.json"))):
+            await client.list_organizations()
+        self.assert_request_made(
+            RequestMethod.GET, "/evo/identity/v2/discovery?service=evo", headers={"API-Preview": "discovery-preview"}
+        )
+
     async def test_list_organizations_default_service_code(self) -> None:
         """Test a successful get organizations request with the default service code."""
         test_data = load_test_data("successful_service_discovery.json")

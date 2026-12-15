@@ -86,9 +86,14 @@ def delete_jmespath_value(document: dict[str, Any], path: jmespath.ParsedResult 
     document.pop(last_field_name, None)
 
 
+def get_object_connector(context: IContext) -> APIConnector:
+    """Keep object previews for same-service operations without exposing them to other clients."""
+    return context._connector if isinstance(context, DownloadedObject) else context.get_connector()
+
+
 def get_data_client(context: IContext) -> ObjectDataClient:
     """Get an ObjectDataClient for the current context."""
-    connector = context.get_connector()
+    connector = get_object_connector(context)
     environment = context.get_environment()
     cache = context.get_cache()
     return ObjectDataClient(connector=connector, environment=environment, cache=cache)
@@ -111,7 +116,7 @@ def _response_to_downloaded_object(
 async def create_geoscience_object(
     context: IContext, object_dict: dict[str, Any], parent: str | None = None, path: str | None = None
 ) -> DownloadedObject:
-    connector = context.get_connector()
+    connector = get_object_connector(context)
     environment = context.get_environment()
 
     objects_api = ObjectsApi(connector=connector)
@@ -158,7 +163,7 @@ async def replace_geoscience_object(
     object_dict: dict[str, Any],
     create_if_missing: bool = False,
 ) -> DownloadedObject:
-    connector = context.get_connector()
+    connector = get_object_connector(context)
     environment = context.get_environment()
     objects_api = ObjectsApi(connector=connector)
     if reference.object_id is not None:

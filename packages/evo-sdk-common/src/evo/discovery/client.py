@@ -101,11 +101,12 @@ class _DiscoveryResult(BaseModel):
 class DiscoveryAPIClient:
     """Simple client for interacting with the Discovery API."""
 
-    def __init__(self, connector: APIConnector) -> None:
+    def __init__(self, connector: APIConnector, *, preview_flags: Sequence[str] = ()) -> None:
         """
         :param connector: The API connector to use for making requests.
+        :param preview_flags: One flag or a sequence of flags for every discovery request.
         """
-        self._connector = connector
+        self._connector = connector.with_preview_flags(preview_flags)
 
     @staticmethod
     def _central_instance_for_org(discovery_result: _ServiceDiscoveryResult, org_id: UUID) -> CentralInstance | None:

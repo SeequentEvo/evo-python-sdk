@@ -92,14 +92,17 @@ class ObjectDataClient:
     by default. This dependency can be installed with `pip install evo-objects[utils]`.
     """
 
-    def __init__(self, environment: Environment, connector: APIConnector, cache: ICache) -> None:
+    def __init__(
+        self, environment: Environment, connector: APIConnector, cache: ICache, *, preview_flags: Sequence[str] = ()
+    ) -> None:
         """
         :param environment: The environment to upload and download data from.
         :param connector: The API connector to use for uploading and downloading data.
         :param cache: The cache to use for storing data locally.
+        :param preview_flags: Flags for Object API requests, not direct storage transfers.
         """
         self._environment = environment
-        self._connector = connector
+        self._connector = connector.with_preview_flags(preview_flags)
         self._cache = cache
 
     @property
@@ -114,7 +117,7 @@ class ObjectDataClient:
     def get_static_context(self) -> StaticContext:
         """Build a typed-object context from this client's environment and infrastructure."""
         return StaticContext(
-            connector=self._connector,
+            connector=self._connector.without_preview_flags(),
             cache=self._cache,
             org_id=self._environment.org_id,
             workspace_id=self._environment.workspace_id,

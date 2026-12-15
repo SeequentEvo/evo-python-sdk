@@ -63,6 +63,31 @@ async def discovery():
 asyncio.run(main())
 ```
 
+## API previews
+
+Use `preview_flags` to select previews for one client without changing other clients using the same connector
+or context. Supply one flag name or a sequence of names provided by the service. For example, with the Object
+and File SDKs installed:
+
+```python
+from evo.files import FileAPIClient
+from evo.objects import ObjectAPIClient
+
+objects = ObjectAPIClient.from_context(context, preview_flags=["example-a", "example-b"])
+files = FileAPIClient.from_context(context, preview_flags="example-c")
+default_objects = ObjectAPIClient.from_context(context)
+```
+
+The first client sends `API-Preview: example-a, example-b` on every API request, including reads and writes.
+The second sends only `example-c`; the third adds no flags. Names must be non-empty HTTP tokens. Duplicates
+are removed in order. Requests to obtain or renew storage URLs use the client's flags, but uploads and downloads
+directly to storage do not.
+
+Client flags replace any `API-Preview` default on the connector. An explicit Workspace `api_preview` argument
+overrides the selection for that request only. `preview=True` on `BlockModelAPIClient` or `JobClient` still
+enables `opt-in` and can be combined with named flags. `JobClient.submit` keeps the same selection for the
+returned job.
+
 ## Contributing
 
 For instructions on contributing to the development of this library, please refer to the [evo-python-sdk documentation](https://github.com/seequentevo/evo-python-sdk).

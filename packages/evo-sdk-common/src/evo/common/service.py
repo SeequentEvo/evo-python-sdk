@@ -10,6 +10,7 @@
 #  limitations under the License.
 
 import sys
+from collections.abc import Sequence
 
 from .connector import APIConnector
 from .data import Environment
@@ -29,19 +30,23 @@ class BaseAPIClient:
     Defines including cache management and environment variables.
     """
 
-    def __init__(self, environment: Environment, connector: APIConnector) -> None:
+    def __init__(self, environment: Environment, connector: APIConnector, *, preview_flags: Sequence[str] = ()) -> None:
         """
         :param environment: The environment object
         :param connector: The connector object.
+        :param preview_flags: One flag or a sequence of flags for every API request by this client.
         """
         self._environment = environment
-        self._connector = connector
+        self._connector = connector.with_preview_flags(preview_flags)
 
     @classmethod
-    def from_context(cls, context: IContext) -> Self:
+    def from_context(cls, context: IContext, *, preview_flags: Sequence[str] = ()) -> Self:
         """Creates an API client from the given context.
 
         :param context: The context to create the client from.
+        :param preview_flags: One flag or a sequence of flags for every API request by this client.
         :return: The created API client.
         """
-        return cls(environment=context.get_environment(), connector=context.get_connector())
+        return cls(
+            environment=context.get_environment(), connector=context.get_connector().with_preview_flags(preview_flags)
+        )

@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -72,14 +73,15 @@ def _with_timezone(dt: datetime) -> datetime:
 
 
 class ColormapAPIClient(BaseAPIClient):
-    def __init__(self, environment: Environment, connector: APIConnector) -> None:
+    def __init__(self, environment: Environment, connector: APIConnector, *, preview_flags: Sequence[str] = ()) -> None:
         """
         :param environment: The environment object
         :param connector: The connector object.
+        :param preview_flags: One flag or a sequence of flags for every Colormap API request.
         """
-        super().__init__(environment, connector)
-        self._colourmaps_api = ColormapsApi(connector=connector)
-        self._associations_api = AssociationsApi(connector=connector)
+        super().__init__(environment, connector, preview_flags=preview_flags)
+        self._colourmaps_api = ColormapsApi(connector=self._connector)
+        self._associations_api = AssociationsApi(connector=self._connector)
 
     def _colormap_metadata_from_endpoint_model(
         self, model: ContinuousColormapResponse | DiscreteColormapResponse | CategoryColormapResponse

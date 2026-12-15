@@ -29,6 +29,7 @@ from ._model import ModelContext, SchemaLocation, SchemaModel
 from ._prefetch import prefetch_object_data
 from ._utils import (
     create_geoscience_object,
+    get_object_connector,
     replace_geoscience_object,
 )
 
@@ -80,7 +81,7 @@ async def object_from_reference(
     # Context for the reference's workspace
     reference = ObjectReference(reference)
     reference_context = StaticContext(
-        connector=context.get_connector(),
+        connector=get_object_connector(context),
         cache=context.get_cache(),
         org_id=reference.org_id,
         workspace_id=reference.workspace_id,
@@ -256,7 +257,12 @@ class _BaseObject(SchemaModel):
             raise TypeError(f"Data must be of type '{cls._data_class.__name__}' to create a '{cls.__name__}' object.")
 
         # Take a copy to avoid the context changes affecting the object
-        context = StaticContext.create_copy(context)
+        if isinstance(context, DownloadedObject):
+            context = StaticContext.from_environment(
+                context.get_environment(), get_object_connector(context), context.get_cache()
+            )
+        else:
+            context = StaticContext.create_copy(context)
         description = f"{cls.__name__} '{data.name}'"
         with error_context(f"While preparing data for {description}", logger=logger):
             object_dict = await cls._data_to_schema(data, context)
@@ -288,7 +294,7 @@ class _BaseObject(SchemaModel):
         reference = ObjectReference(reference)
         # Context for the reference's workspace
         reference_context = StaticContext(
-            connector=context.get_connector(),
+            connector=get_object_connector(context),
             cache=context.get_cache(),
             org_id=reference.org_id,
             workspace_id=reference.workspace_id,
@@ -345,7 +351,7 @@ class _BaseObject(SchemaModel):
         reference = ObjectReference(reference)
         # Context for the reference's workspace
         reference_context = StaticContext(
-            connector=context.get_connector(),
+            connector=get_object_connector(context),
             cache=context.get_cache(),
             org_id=reference.org_id,
             workspace_id=reference.workspace_id,
