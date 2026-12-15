@@ -141,7 +141,9 @@ the target grid, containing one column per realization.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Reference to the pointset containing the source conditioning points.</p>
+        <p>Reference to the object containing the conditioning data.</p>
+<p>Point sets, downhole intervals, 3D grids (regular, masked, or tensor) and block models are
+supported. For grids and block models, the cell or block centroids are the conditioning locations.</p>
 
     </div>
 
@@ -156,7 +158,7 @@ the target grid, containing one column per realization.</p>
 
 
 </h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">source_attribute</span><span class="p">:</span> <span class="n">AttributeExpression</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">source_attribute</span><span class="p">:</span> <span class="n">ExistingAttributeExpression</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">

@@ -65,21 +65,27 @@ Example — Leave-one-drillhole-out cross-validation of IDW settings::
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Annotated, Any, ClassVar, Literal, Protocol, TypeAlias, runtime_checkable
 
 import pandas as pd
 from evo.common import IContext, IFeedback
-from evo.objects import ObjectReference, ObjectSchema
-from evo.objects.typed import BaseObject, BlockModel, object_from_reference
+from evo.objects import ObjectSchema
+from evo.objects.typed import (
+    BaseObject,
+    BaseSpatialObject,
+    BlockModel,
+    DownholeIntervals,
+    Variogram,
+    object_from_reference,
+)
 from pydantic import (
     BaseModel,
     Field,
     PrivateAttr,
-    SerializerFunctionWrapHandler,
     ValidationInfo,
     ValidatorFunctionWrapHandler,
     field_validator,
-    model_serializer,
     model_validator,
 )
 
@@ -88,9 +94,18 @@ from ..common import (
     CreateAttribute,
     Filter,
     GeoscienceObjectReference,
+    OutputTarget,
+    SourceTargetTaskParameters,
+    TaskInputModel,
     UpdateAttribute,
     attribute_spec,
+    extract_typed_object,
+    object_identity,
+    object_matches_reference,
+    resolve_output_target,
+    validate_object_role,
 )
+from ..common.models import _active_drillhole_limits, _check_distinct_output_attributes
 from ..common.results import TaskAttribute
 from ..common.runner import TaskRunner
 from ..common.source_target import AnyTypedAttribute
@@ -123,7 +138,7 @@ __all__ = [
 # =============================================================================
 
 
-class LeaveOneSampleOut(BaseModel):
+class LeaveOneSampleOut(TaskInputModel):
     """Hold out each sample and any samples coincident with its location.
 
     Estimates every selected sample in one pass, excluding the sample's own
@@ -135,13 +150,11 @@ class LeaveOneSampleOut(BaseModel):
         >>> validation = LeaveOneSampleOut()
     """
 
-    model_config = {"extra": "forbid"}
-
     type: Literal["sample"] = "sample"
     """Discriminator selecting leave-one-sample-out validation."""
 
 
-class LeaveOneDrillholeOut(BaseModel):
+class LeaveOneDrillholeOut(TaskInputModel):
     """Hold out one drillhole at a time, estimating its samples from the remaining holes.
 
     Requires a :class:`~evo.objects.typed.DownholeIntervals` source object to
@@ -153,8 +166,6 @@ class LeaveOneDrillholeOut(BaseModel):
 
         >>> validation = LeaveOneDrillholeOut()
     """
-
-    model_config = {"extra": "forbid"}
 
     type: Literal["drillhole"] = "drillhole"
     """Discriminator selecting leave-one-drillhole-out validation."""
@@ -187,7 +198,7 @@ Example::
 # =============================================================================
 
 
-class KrigingEstimator(BaseModel):
+class KrigingEstimator(TaskInputModel):
     """Re-estimate held-out locations using simple or ordinary kriging.
 
     Carries the variogram, kriging method, search neighborhood, and optional
@@ -206,8 +217,6 @@ class KrigingEstimator(BaseModel):
         ...     diagnostics=KrigingDiagnostics(kriging_variance=True, num_samples=True),
         ... )
     """
-
-    model_config = {"extra": "forbid"}
 
     type: Literal["kriging"] = "kriging"
     """Discriminator selecting the kriging estimator."""
@@ -229,8 +238,14 @@ class KrigingEstimator(BaseModel):
     :class:`KrigingCrossValidationStatistics` are returned whether or not you request these.
     """
 
+    @field_validator("variogram", mode="before")
+    @classmethod
+    def _check_variogram_object(cls, value: Any) -> Any:
+        validate_object_role("variogram", value, (Variogram,))
+        return value
 
-class KNNEstimator(BaseModel):
+
+class KNNEstimator(TaskInputModel):
     """Re-estimate held-out locations with the arithmetic mean of their nearest neighbours.
 
     Example::
@@ -240,8 +255,6 @@ class KNNEstimator(BaseModel):
         ... )
     """
 
-    model_config = {"extra": "forbid"}
-
     type: Literal["knn"] = "knn"
     """Discriminator selecting the k-nearest-neighbour estimator."""
 
@@ -249,7 +262,7 @@ class KNNEstimator(BaseModel):
     """Search neighborhood deciding which remaining samples estimate each held-out location."""
 
 
-class IDWEstimator(BaseModel):
+class IDWEstimator(TaskInputModel):
     """Re-estimate held-out locations using inverse-distance weighting.
 
     Example::
@@ -259,8 +272,6 @@ class IDWEstimator(BaseModel):
         ...     power=2.0,
         ... )
     """
-
-    model_config = {"extra": "forbid"}
 
     type: Literal["idw"] = "idw"
     """Discriminator selecting the inverse-distance-weighting estimator."""
@@ -287,12 +298,6 @@ _FLOAT_ATTRIBUTE_TYPES: frozenset[str] = frozenset({"scalar", "Float64"})
 """Attribute types that can hold the estimate and error values, on geoscience objects and block models."""
 
 
-def _same_object(reference: str, other: str) -> bool:
-    """Whether two object URLs point at the same object, ignoring any version."""
-    a, b = ObjectReference(reference), ObjectReference(other)
-    return (a.environment, a.object_id, a.object_path) == (b.environment, b.object_id, b.object_path)
-
-
 def _claim_cross_validation_attribute(claimed: dict[str, str], attribute: str, output: str) -> None:
     """Record that ``output`` writes to ``attribute``, raising if another output already does."""
     if attribute in claimed:
@@ -303,7 +308,7 @@ def _claim_cross_validation_attribute(claimed: dict[str, str], attribute: str, o
     claimed[attribute] = output
 
 
-class CrossValidationOutputs(BaseModel):
+class CrossValidationOutputs(TaskInputModel):
     """Per-sample attributes written back onto the source object.
 
     Only ``estimate`` is required. ``CrossValidationParameters(outputs="cv_estimate")`` is
@@ -330,10 +335,11 @@ class CrossValidationOutputs(BaseModel):
         ... )
     """
 
-    model_config = {"extra": "forbid"}
-
     _source_objects: dict[str, str] = PrivateAttr(default_factory=dict)
     """The object each typed attribute came from, checked against the cross-validation source."""
+
+    _source_parents: dict[str, Any] = PrivateAttr(default_factory=dict)
+    """The parent object of each typed attribute, used for path/UUID equivalence checks."""
 
     _attribute_names: dict[str, str] = PrivateAttr(default_factory=dict)
     """The name of each typed attribute, which an update reference does not carry."""
@@ -364,16 +370,19 @@ class CrossValidationOutputs(BaseModel):
     ) -> CrossValidationOutputs:
         names: dict[str, str] = {}
         sources: dict[str, str] = {}
-        if isinstance(data, dict):
+        parents: dict[str, Any] = {}
+        if isinstance(data, Mapping):
             for field, value in data.items():
                 if isinstance(value, AnyTypedAttribute):
                     names[field] = value.name
                     if value._obj is not None:
+                        parents[field] = value._obj
                         sources[field] = str(value._obj.metadata.url)
 
         outputs = handler(data)
         outputs._attribute_names.update(names)
         outputs._source_objects.update(sources)
+        outputs._source_parents.update(parents)
 
         if outputs.error is not None:
             claimed_names: dict[str, str] = {}
@@ -395,7 +404,7 @@ class CrossValidationOutputs(BaseModel):
 # =============================================================================
 
 
-class CrossValidationParameters(BaseModel):
+class CrossValidationParameters(SourceTargetTaskParameters):
     """Parameters for the ``geostatistics/cross-validation`` compute task.
 
     To cross-validate settings you already use for the kriging, IDW, or KNN task, build these
@@ -428,7 +437,8 @@ class CrossValidationParameters(BaseModel):
         >>> result = await run(manager, params, preview=True)
     """
 
-    model_config = {"extra": "forbid"}
+    _object_roles: ClassVar[Mapping[str, tuple[type, ...]]] = {"source": (BaseSpatialObject,)}
+    _filter_bindings: ClassVar[tuple[tuple[str, str], ...]] = (("source_filter", "source"),)
 
     source: AnySourceAttribute
     """Source object and attribute containing the known sample values to cross-validate."""
@@ -536,11 +546,58 @@ class CrossValidationParameters(BaseModel):
             return {"estimate": value}
         return value
 
+    def _source_object(self) -> BaseObject | None:
+        """The typed source object, when one was supplied."""
+        return extract_typed_object(self.source) or self._typed_objects.get(object_identity(self.source.object))
+
+    def _written_attributes(self) -> list[tuple[str, CreateAttribute | UpdateAttribute, str | None]]:
+        """Every attribute written onto the source object, as ``(label, specification, known name)``."""
+        written: list[tuple[str, CreateAttribute | UpdateAttribute, str | None]] = [
+            ("output 'estimate'", self.outputs.estimate, self.outputs._attribute_names.get("estimate")),
+        ]
+        if self.outputs.error is not None:
+            written.append(("output 'error'", self.outputs.error, self.outputs._attribute_names.get("error")))
+        diagnostics = self.estimator.diagnostics if isinstance(self.estimator, KrigingEstimator) else None
+        if diagnostics is not None:
+            written.extend(
+                (f"diagnostic {field!r}", spec, diagnostics._attribute_names.get(field))
+                for field in KrigingDiagnostics.model_fields
+                if (spec := getattr(diagnostics, field)) is not None
+            )
+        return written
+
+    @model_validator(mode="after")
+    def _check_drillhole_source(self) -> CrossValidationParameters:
+        """Drillhole validation, drillhole search limits, and the drillhole count diagnostic need drillhole IDs."""
+        source_obj = self._source_object()
+        if source_obj is None or isinstance(source_obj, DownholeIntervals):
+            return self
+        needs: list[str] = []
+        if isinstance(self.validation, LeaveOneDrillholeOut):
+            needs.append("validation='drillhole'")
+        needs.extend(_active_drillhole_limits(self.estimator.neighborhood))
+        diagnostics = self.estimator.diagnostics if isinstance(self.estimator, KrigingEstimator) else None
+        if diagnostics is not None and diagnostics.num_drillholes is not None:
+            needs.append("diagnostic 'num_drillholes'")
+        if needs:
+            raise ValueError(
+                f"Cross-validation with {', '.join(needs)} needs a DownholeIntervals source object, "
+                f"got {type(source_obj).__name__}."
+            )
+        return self
+
     @model_validator(mode="after")
     def _validate_cross_validation_outputs(self) -> CrossValidationParameters:
         source_object = self.source.object
+        source_obj = self._source_object()
+
+        def on_source(attribute_object: str, parent: Any) -> bool:
+            if parent is not None:
+                return object_matches_reference(parent, source_object, supplied_obj=source_obj)
+            return object_identity(attribute_object) == object_identity(source_object)
+
         for field, attr_source in self.outputs._source_objects.items():
-            if not _same_object(attr_source, source_object):
+            if not on_source(attr_source, self.outputs._source_parents.get(field)):
                 raise ValueError(
                     f"Output {field!r} references an attribute of a different object than the cross-validation "
                     f"source. Outputs are written onto the source object, {source_object}."
@@ -549,43 +606,26 @@ class CrossValidationParameters(BaseModel):
         diagnostics = self.estimator.diagnostics if isinstance(self.estimator, KrigingEstimator) else None
         if diagnostics is not None:
             for field, attr_source in diagnostics._source_objects.items():
-                if not _same_object(attr_source, source_object):
+                if not on_source(attr_source, diagnostics._source_parents.get(field)):
                     raise ValueError(
                         f"Diagnostic {field!r} references an attribute of a different object than the "
                         f"cross-validation source. Diagnostics are written onto the source object, {source_object}."
                     )
 
-        outputs_to_check: list[tuple[str, CreateAttribute | UpdateAttribute, str | None]] = [
-            ("output 'estimate'", self.outputs.estimate, self.outputs._attribute_names.get("estimate")),
-        ]
-        if self.outputs.error is not None:
-            outputs_to_check.append(
-                ("output 'error'", self.outputs.error, self.outputs._attribute_names.get("error")),
-            )
-        if diagnostics is not None:
-            outputs_to_check.extend(
-                (f"diagnostic {field!r}", spec, diagnostics._attribute_names.get(field))
-                for field in KrigingDiagnostics.model_fields
-                if (spec := getattr(diagnostics, field)) is not None
-            )
-
-        claimed_names: dict[str, str] = {}
-        claimed_references: dict[str, str] = {}
-        for label, spec, known_name in outputs_to_check:
-            name = spec.name if isinstance(spec, CreateAttribute) else known_name
-            if name is not None:
-                _claim_cross_validation_attribute(claimed_names, name, label)
-            if isinstance(spec, UpdateAttribute):
-                _claim_cross_validation_attribute(claimed_references, spec.reference, label)
-
+        _check_distinct_output_attributes(
+            object_identity(source_object),
+            self._written_attributes(),
+            task_name="cross-validation",
+            target_obj=source_obj,
+        )
         return self
 
-    @model_serializer(mode="wrap")
-    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        result = handler(self)
-        if self.source_filter is not None:
-            result["source"]["filter"] = self.source_filter
-        return result
+    def output_targets(self) -> list[OutputTarget]:
+        source_obj = self._source_object()
+        return [
+            resolve_output_target(self.source.object, spec, target_obj=source_obj, known_name=known_name)
+            for _, spec, known_name in self._written_attributes()
+        ]
 
 
 # =============================================================================
