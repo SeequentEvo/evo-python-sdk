@@ -141,7 +141,8 @@ nested Source/Target objects. Attribute fields accept a typed attribute such as
 
     <div class="doc doc-contents ">
 
-        <p>Reference URL to the source geoscience object (typically a pointset).</p>
+        <p>Reference to the object containing the conditioning data used by the simulation.</p>
+<p>Point sets, downhole intervals, 3D grids (regular, masked, or tensor) and block models are supported.</p>
 
     </div>
 
@@ -156,7 +157,7 @@ nested Source/Target objects. Attribute fields accept a typed attribute such as
 
 
 </h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">source_attribute</span><span class="p">:</span> <span class="n">AttributeExpression</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">source_attribute</span><span class="p">:</span> <span class="n">ExistingAttributeExpression</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -182,7 +183,7 @@ or an attribute expression such as <code>"locations.attributes[0]"</code>.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Reference URL to the target geoscience object (typically a block model).</p>
+        <p>Reference to the regular or masked 3D grid that holds the simulation results.</p>
 
     </div>
 
@@ -197,7 +198,7 @@ or an attribute expression such as <code>"locations.attributes[0]"</code>.</p>
 
 
 </h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">point_simulations</span><span class="p">:</span> <span class="n">AttributeExpression</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">point_simulations</span><span class="p">:</span> <span class="n">ExistingAttributeExpression</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -217,7 +218,7 @@ or an attribute expression such as <code>"locations.attributes[0]"</code>.</p>
 
 
 </h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">point_simulations_normal_score</span><span class="p">:</span> <span class="n">AttributeExpression</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">point_simulations_normal_score</span><span class="p">:</span> <span class="n">ExistingAttributeExpression</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -237,7 +238,7 @@ or an attribute expression such as <code>"locations.attributes[0]"</code>.</p>
 
 
 </h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">block_simulations</span><span class="p">:</span> <span class="n">AttributeExpression</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">block_simulations</span><span class="p">:</span> <span class="n">ExistingAttributeExpression</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -257,7 +258,7 @@ or an attribute expression such as <code>"locations.attributes[0]"</code>.</p>
 
 
 </h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">block_simulations_normal_score</span><span class="p">:</span> <span class="n">AttributeExpression</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">block_simulations_normal_score</span><span class="p">:</span> <span class="n">ExistingAttributeExpression</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -357,7 +358,7 @@ or an attribute expression such as <code>"locations.attributes[0]"</code>.</p>
 
 
 </h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">number_of_simulations</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">ge</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">number_of_simulations</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">ge</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -417,7 +418,7 @@ or an attribute expression such as <code>"locations.attributes[0]"</code>.</p>
 
 
 </h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">number_of_lines</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="mi">500</span><span class="p">,</span> <span class="n">ge</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">number_of_lines</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="mi">500</span><span class="p">,</span> <span class="n">ge</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">

@@ -83,12 +83,15 @@
 
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">FilterExpression</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">FilterCondition</span> <span class="o">|</span> <span class="n">AllOfFilter</span> <span class="o">|</span> <span class="n">AnyOfFilter</span><span class="p">,</span> <span class="n">Field</span><span class="p">(</span><span class="n">discriminator</span><span class="o">=</span><span class="s1">&#39;type&#39;</span><span class="p">)]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">FilterExpression</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span>
+    <span class="n">FilterCondition</span> <span class="o">|</span> <span class="n">AllOfFilter</span> <span class="o">|</span> <span class="n">AnyOfFilter</span><span class="p">,</span> <span class="n">Field</span><span class="p">(</span><span class="n">discriminator</span><span class="o">=</span><span class="s2">&quot;type&quot;</span><span class="p">),</span> <span class="n">BeforeValidator</span><span class="p">(</span><span class="n">_default_to_condition</span><span class="p">)</span>
+<span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
 
         <p>A filter condition or composite filter combining multiple conditions.</p>
+<p>A mapping without <code>type</code> is read as a condition; composite filters need <code>type</code>.</p>
 
     </div>
 
