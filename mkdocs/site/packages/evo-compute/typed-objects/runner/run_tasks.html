@@ -103,7 +103,9 @@ its type, allowing different task types to be run together.</p>
 <p>Raises:
     TypeError: If any parameter type doesn't have a registered runner.
     ValueError: If two tasks would write to the same output. This is checked before
-        any task is submitted.</p>
+        any task is submitted. Kriging, IDW and KNN tasks that each use a <code>target_filter</code>
+        may still update the same existing attribute, because each one only changes the
+        values its filter selects.</p>
 <p>Example::</p>
 <pre><code>&gt;&gt;&gt; results = await run_tasks(manager, [
 ...     KrigingParameters(...),

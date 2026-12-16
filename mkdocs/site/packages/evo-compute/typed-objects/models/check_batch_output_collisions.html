@@ -88,6 +88,8 @@
     <div class="doc doc-contents first">
 
         <p>Verify that no two tasks in a <code>run_tasks</code> batch write to colliding outputs.</p>
+<p>Outputs that only update an existing attribute where their task's target filter selects
+(:attr:<code>OutputTarget.merges_filtered_update</code>) may share that attribute with each other.</p>
 <p>Raises:
     ValueError: If two tasks write to the same target object/attribute, or if a
         whole-target task shares a target object with another task in the batch.</p>

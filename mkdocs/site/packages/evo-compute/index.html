@@ -142,7 +142,7 @@ df = await result.to_dataframe()
 <ol>
 <li>Run the <strong>first</strong> task to create the attribute.</li>
 <li><strong>Refresh</strong> the local object so it sees the newly created attribute.</li>
-<li>Run the <strong>remaining</strong> tasks — now <code>block_model.attributes["kriged_grade"]</code> resolves to the existing attribute and will update it.</li>
+<li>Run the <strong>remaining</strong> tasks — now <code>block_model.attributes["kriged_grade"]</code> resolves to the existing attribute and will update it. Each task has its own <code>target_filter</code>, so it only updates the blocks of its domain.</li>
 </ol>
 <pre><code class="language-python">from evo.compute.tasks import run, Filter, FilterCondition, SearchNeighborhood
 from evo.compute.tasks.geostatistics.kriging import KrigingParameters
@@ -196,8 +196,13 @@ results = await run(manager, [
 ], preview=True)
 </code></pre>
 <h3 id="can-i-run-multiple-tasks-in-parallel-that-update-the-same-attribute">Can I run multiple tasks in parallel that update the same attribute?</h3>
-<p>Block models support a fully parallelised workflow. If each task writes to a <strong>different</strong> attribute name, they can all run in parallel without refreshing. If the attribute was not created yet, run a task to create it and then run parallel tasks to update it with compute results. See the <a href="https://github.com/SeequentEvo/evo-python-sdk/blob/main/packages/evo-compute/docs/examples/kriging_multiple.ipynb">multiple kriging notebook</a> for an example.
-Storing computation results on Pointsets and 3D grids is supported but the tasks can't run in parallel.</p>
+<p>Yes, as long as the tasks don't overwrite each other's values:</p>
+<ul>
+<li>Tasks that write to <strong>different</strong> attributes can all run in parallel without refreshing, on block models, pointsets, 3D grids and downhole intervals alike. Each task adds its attributes to the latest version of the object, so results from other tasks are kept. This includes cross-validation, which writes its results onto its source object — for example, to cross-validate kriging, IDW and KNN settings on the same samples in one <code>run()</code> call.</li>
+<li>Kriging, IDW and KNN tasks can also update the <strong>same</strong> existing attribute in parallel when each task restricts its update with a <code>target_filter</code>, as in the example above. Each task only changes the values its filter selects, so use filters that select different blocks or locations. If the attribute doesn't exist yet, run one task to create it and refresh the object first.</li>
+</ul>
+<p><code>run()</code> rejects any other batch in which two tasks write to the same attribute, before it submits anything. Run those tasks one after another instead.</p>
+<p>See the <a href="https://github.com/SeequentEvo/evo-python-sdk/blob/main/packages/evo-compute/docs/examples/kriging_multiple.ipynb">multiple kriging notebook</a> for an example.</p>
 <h3 id="preview-apis">Preview APIs</h3>
 <p>Kriging and other compute tasks are currently preview features. You must pass <code>preview=True</code> when calling <code>run()</code>.
 Preview APIs may change between releases. For more details, see:</p>
