@@ -613,19 +613,20 @@ class TestReportCreateUnits(TestWithConnector, TestWithStorage):
         return self.transport.request.call_args.kwargs["body"]
 
     async def test_output_unit_defaults_to_column_unit(self) -> None:
-        body = await self._create(self._data(), column_unit_map={"Au": "g/t"})
+        body = await self._create(self._data(), column_unit_map={COL_UUID: "g/t"})
         self.assertEqual(body["columns"][0]["output_unit_id"], "g/t")
 
     async def test_explicit_output_unit_is_kept(self) -> None:
-        body = await self._create(self._data(output_unit_id="ppm"), column_unit_map={"Au": "g/t"})
+        body = await self._create(self._data(output_unit_id="ppm"), column_unit_map={COL_UUID: "g/t"})
         self.assertEqual(body["columns"][0]["output_unit_id"], "ppm")
 
     async def test_column_without_unit_raises(self) -> None:
         with self.assertRaisesRegex(ValueError, "Column 'Au' has no unit"):
-            await self._create(self._data(), column_unit_map={"Au": None})
+            await self._create(self._data(), column_unit_map={COL_UUID: None})
         self.transport.request.assert_not_called()
 
     async def test_output_unit_read_from_latest_version(self) -> None:
+        other_col_uuid = uuid.uuid4()
         version = {
             "version_id": 1,
             "version_uuid": str(VERSION_UUID),
@@ -638,7 +639,12 @@ class TestReportCreateUnits(TestWithConnector, TestWithStorage):
             "parent_version_id": None,
             "geoscience_version_id": "1",
             "mapping": {
-                "columns": [{"col_id": str(COL_UUID), "title": "Au", "data_type": "Float64", "unit_id": "g/t"}]
+                "columns": [
+                    # Titles are only unique within a group, so the unit must be matched by column ID
+                    {"col_id": str(COL_UUID), "title": "Au", "data_type": "Float64", "unit_id": "g/t"},
+                    {"col_id": str(other_col_uuid), "title": "Au", "data_type": "Float64", "unit_id": "ppm"},
+                    {"col_id": "x", "title": "x", "data_type": "Float64", "unit_id": "m"},
+                ]
             },
         }
         versions = {"count": 1, "limit": 100, "offset": 0, "total": 1, "referenced_units": [], "results": [version]}

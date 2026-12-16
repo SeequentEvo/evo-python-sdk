@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -526,11 +526,22 @@ class ReportResult:
         )
 
 
-async def _latest_column_units(client: BlockModelAPIClient, block_model_uuid: UUID) -> dict[str, str | None]:
+def _units_by_column_id(columns: Iterable[Any]) -> dict[UUID, str | None]:
+    # Key by column ID, as column titles are only unique within a group.
+    units = {}
+    for col in columns:
+        try:
+            units[UUID(col.col_id)] = col.unit_id
+        except ValueError:
+            pass  # System columns (e.g. "i", "x") don't have UUIDs
+    return units
+
+
+async def _latest_column_units(client: BlockModelAPIClient, block_model_uuid: UUID) -> dict[UUID, str | None]:
     versions = await client.list_versions(block_model_uuid)
     if not versions:
         return {}
-    return {col.title: col.unit_id for col in versions[0].columns}
+    return _units_by_column_id(versions[0].columns)
 
 
 class Report:
@@ -635,7 +646,7 @@ class Report:
         fb: IFeedback = NoFeedback,
         block_model_name: str | None = None,
         preview: bool = False,
-        column_unit_map: Mapping[str, str | None] | None = None,
+        column_unit_map: Mapping[UUID, str | None] | None = None,
     ) -> Report:
         """Create a new report specification.
 
@@ -650,7 +661,7 @@ class Report:
         :param block_model_name: The name of the block model (for display purposes).
         :param preview: Whether to send the ``API-Preview: opt-in`` header with report requests.
             Required when ``data.volume_filter`` is set.
-        :param column_unit_map: Mapping of column names to their unit IDs, used for columns without
+        :param column_unit_map: Mapping of column UUIDs to their unit IDs, used for columns without
             an ``output_unit_id``. If not given, the units are read from the latest block model version.
         :return: A Report instance representing the created report.
         :raises ValueError: If a column isn't in the block model, or a column without an
@@ -673,7 +684,7 @@ class Report:
             col_id = column_id_map.get(col_spec.column_name)
             if col_id is None:
                 raise ValueError(f"Column '{col_spec.column_name}' not found in block model")
-            output_unit_id = col_spec.output_unit_id or (column_unit_map or {}).get(col_spec.column_name)
+            output_unit_id = col_spec.output_unit_id or (column_unit_map or {}).get(col_id)
             if not output_unit_id:
                 raise ValueError(
                     f"Column '{col_spec.column_name}' has no unit. Set the column unit, "
