@@ -1331,6 +1331,100 @@ class TestRealTaskResults(HtmlFixtureTestCase):
         html = format_task_result_with_target(result)
         self.assert_html_matches_fixture(html, "kriging_result")
 
+    def make_cross_validation(self, *, kriging: bool):
+        from evo.compute.tasks.geostatistics.cross_validation import (
+            CrossValidationResult,
+            CrossValidationResultModel,
+        )
+
+        estimator = "ok" if kriging else "knn"
+        source = {
+            "reference": f"{self.REFERENCE}?version=17",
+            "name": "Composites",
+            "schema_id": "/objects/pointset/1.2.0/pointset.schema.json",
+            "estimate": {"reference": "locations.attributes[?key=='est']", "name": f"{estimator}_cv"},
+        }
+        statistics = {
+            "evaluated_count": 50,
+            "valid_count": 48,
+            "invalid_count": 2,
+            "mean_true": 1.25,
+            "mean_estimate": 1.22,
+            "variance_true": 0.64,
+            "variance_estimate": 0.49,
+            "mean_error": -0.03,
+            "mean_absolute_error": 0.18,
+            "mean_squared_error": 0.0625,
+            "root_mean_squared_error": 0.2512345,
+            "error_variance": 0.0616,
+            "correlation": 0.88,
+            "regression_slope": 0.96,
+            "regression_intercept": 0.0788,
+        }
+        kriging_statistics = None
+        if kriging:
+            source["error"] = {"reference": "locations.attributes[?key=='err']", "name": "ok_cv_error"}
+            source["diagnostics"] = {
+                "kriging_variance": {"reference": "locations.attributes[?key=='kv']", "name": "ok_cv_kv"},
+                "num_samples": {"reference": "locations.attributes[?key=='ns']", "name": "ok_cv_ns"},
+            }
+            kriging_statistics = {
+                "standardized_count": 48,
+                "mean_kriging_variance": 0.065,
+                "mean_standardized_error": -0.04,
+                "standardized_error_variance": 0.97,
+            }
+        else:
+            statistics["correlation"] = None
+
+        return CrossValidationResult(
+            MagicMock(),
+            CrossValidationResultModel.model_validate(
+                {
+                    "message": "Cross-validation completed: 48 of 50 samples produced an estimate.",
+                    "source": source,
+                    "statistics": statistics,
+                    "kriging_statistics": kriging_statistics,
+                }
+            ),
+        )
+
+    def test_cross_validation_result_shows_error_and_kriging_statistics(self):
+        html = format_task_result_with_target(self.make_cross_validation(kriging=True))
+
+        for label, value in (
+            ("Mean error:", "-0.0300"),
+            ("RMSE:", "0.2512"),
+            ("Correlation:", "0.8800"),
+            ("Mean standardized error:", "-0.0400"),
+            ("Standardized error variance:", "0.9700"),
+        ):
+            with self.subTest(label=label):
+                self.assertIn(f'<tr><td class="label">{label}</td><td class="value">{value}</td></tr>', html)
+
+    def test_cross_validation_result_list_shows_only_the_outputs_each_run_has(self):
+        from evo.compute.tasks.common.results import TaskResultList
+
+        html = format_task_result_list(
+            TaskResultList([self.make_cross_validation(kriging=True), self.make_cross_validation(kriging=False)])
+        )
+
+        for label, count in (
+            ("Source:", 2),
+            ("Estimate:", 2),
+            ("Samples:", 2),
+            ("Mean error:", 2),
+            ("RMSE:", 2),
+            ("Error:", 1),
+            ("Diagnostics:", 1),
+            ("Correlation:", 1),
+            ("Mean standardized error:", 1),
+            ("Standardized error variance:", 1),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(html.count(f'<td class="label">{label}</td>'), count)
+        self.assertIn('<span class="attr-highlight">knn_cv</span>', html)
+
     def test_conditional_simulation(self):
         from evo.compute.tasks.common.results import TaskAttribute
         from evo.compute.tasks.geostatistics.conditioned_simulator import (
