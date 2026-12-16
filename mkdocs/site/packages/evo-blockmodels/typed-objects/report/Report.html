@@ -410,7 +410,7 @@ Required for reports that use a volume filter.</p>
     <span class="n">fb</span><span class="p">:</span> <span class="n">IFeedback</span> <span class="o">=</span> <span class="n">NoFeedback</span><span class="p">,</span>
     <span class="n">block_model_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">preview</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-    <span class="n">column_unit_map</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">column_unit_map</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="n">UUID</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Report</span>
 </code></pre></div>
 
@@ -550,11 +550,11 @@ Required when <code>data.volume_filter</code> is set.</p>
                 <code>column_unit_map</code>
             </td>
             <td>
-                  <code><span title="collections.abc.Mapping">Mapping</span>[<span title="str">str</span>, <span title="str">str</span> | None] | None</code>
+                  <code><span title="collections.abc.Mapping">Mapping</span>[<span title="uuid.UUID">UUID</span>, <span title="str">str</span> | None] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Mapping of column names to their unit IDs, used for columns without
+                <p>Mapping of column UUIDs to their unit IDs, used for columns without
 an <code>output_unit_id</code>. If not given, the units are read from the latest block model version.</p>
               </div>
             </td>
