@@ -105,6 +105,7 @@ class KNNParameters(SourceTargetTaskParameters):
         "target": (BaseSpatialObject,),
     }
     _drillhole_source_field: ClassVar[str | None] = "source"
+    _merges_filtered_target_updates: ClassVar[bool] = True
 
     source: AnySourceAttribute
     """Source object and attribute containing the known values."""

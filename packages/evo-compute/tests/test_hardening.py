@@ -131,6 +131,7 @@ from evo.compute.tasks.geostatistics.kriging import (
     KrigingParameters,
     KrigingResult,
     KrigingResultModel,
+    KrigingRunner,
     KrigingTargetResult,
     OrdinaryKriging,
     SimpleKriging,
@@ -2129,6 +2130,81 @@ class TestBatchOutputCollisions(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(len(non_colliding_results), 2)
         self.assertEqual(mock_submit.call_count, 2)
+
+    async def test_filtered_updates_of_one_existing_attribute_can_share_a_batch(self):
+        src = Source(object=POINTSET_URL, attribute="locations.attributes[0]")
+        grade = UpdateAttribute(reference="attributes[?name=='grade']")
+
+        def domain(name: str) -> Filter:
+            return Filter(where=FilterCondition(attribute="attributes[?name=='domain']", operator="in", values=[name]))
+
+        def kriging(target_filter: Filter | None, attribute: CreateAttribute | UpdateAttribute = grade):
+            return KrigingParameters(
+                source=src,
+                target=Target(object=BLOCKMODEL_URL, attribute=attribute),
+                variogram=VARIOGRAM_URL,
+                neighborhood=_search(),
+                target_filter=target_filter,
+                diagnostics=KrigingDiagnostics(kriging_variance=UpdateAttribute(reference="attributes[?name=='kv']")),
+            )
+
+        check_batch_output_collisions(
+            [KrigingRunner, KrigingRunner, IDWRunner, KNNRunner],
+            [
+                kriging(domain("LMS1")),
+                kriging(domain("LMS2")),
+                IDWParameters(
+                    source=src,
+                    target=Target(object=BLOCKMODEL_URL, attribute=grade),
+                    neighborhood=_search(),
+                    power=2.0,
+                    target_filter=domain("LMS3"),
+                ),
+                KNNParameters(
+                    source=src,
+                    target=Target(object=BLOCKMODEL_URL, attribute=grade),
+                    neighborhood=_search(),
+                    target_filter=domain("LMS4"),
+                ),
+            ],
+        )
+
+        collision_batches = [
+            # An update without a filter replaces every value of the attribute
+            [kriging(domain("LMS1")), kriging(None)],
+            # Creating the same new attribute from two tasks conflicts, even with filters
+            [
+                kriging(domain("LMS1"), CreateAttribute(name="new_grade")),
+                kriging(domain("LMS2"), CreateAttribute(name="new_grade")),
+            ],
+            # One task's estimate and diagnostic are the same attribute, which the typed grid elsewhere reveals
+            [
+                KrigingParameters(
+                    source=src,
+                    target=Target(
+                        object=GRID_URL,
+                        attribute=UpdateAttribute(reference="cell_attributes[?name=='kriged_grade']"),
+                    ),
+                    variogram=VARIOGRAM_URL,
+                    neighborhood=_search(),
+                    target_filter=domain("LMS1"),
+                    diagnostics=KrigingDiagnostics(
+                        kriging_variance=UpdateAttribute(reference="cell_attributes[?key=='grid-key-kriged']"),
+                    ),
+                ),
+                IDWParameters(
+                    source=self.pointset.attributes["grade"],
+                    target=Target.new_attribute(self.grid, "idw_grade"),
+                    neighborhood=_search(),
+                    power=2.0,
+                ),
+            ],
+        ]
+        with patch("evo.compute.tasks.common.runner.JobClient.submit", new_callable=AsyncMock) as mock_submit:
+            for idx, batch in enumerate(collision_batches):
+                with self.subTest(batch=idx), self.assertRaisesRegex(ValueError, "Output collision in batch"):
+                    await run(self.ctx, batch, preview=True)
+            mock_submit.assert_not_called()
 
     async def test_whole_grid_and_distribution_collisions_blocked_and_distinct_targets_allowed(self):
         consim_a1 = ConSimParameters(

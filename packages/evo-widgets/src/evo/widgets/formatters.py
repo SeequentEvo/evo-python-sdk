@@ -796,8 +796,18 @@ def _cross_validation_result_details(result: Any) -> tuple[list[tuple[str, str]]
         rows.append(("Diagnostics:", ", ".join(attr.name for attr in result.diagnostics.values())))
     stats = result.statistics
     rows.append(("Samples:", f"{stats.valid_count}/{stats.evaluated_count} valid ({stats.invalid_count} invalid)"))
-    if stats.root_mean_squared_error is not None:
-        rows.append(("RMSE:", f"{stats.root_mean_squared_error:.4f}"))
+    summary = [
+        ("Mean error:", stats.mean_error),
+        ("RMSE:", stats.root_mean_squared_error),
+        ("Correlation:", stats.correlation),
+    ]
+    if (kriging_stats := result.kriging_statistics) is not None:
+        summary += [
+            ("Mean standardized error:", kriging_stats.mean_standardized_error),
+            ("Standardized error variance:", kriging_stats.standardized_error_variance),
+        ]
+    # A statistic is None when it is undefined for the valid samples, e.g. when no sample has an estimate.
+    rows.extend((label, f"{value:.4f}") for label, value in summary if value is not None)
     return links, rows, result.message
 
 
