@@ -891,7 +891,8 @@ class Report:
         except TimeoutError:
             raise TimeoutError(
                 f"Reporting job {job_result.job_uuid} did not finish within {timeout_seconds} seconds. "
-                "It may still be running - use refresh() to fetch the result later."
+                "It may still be running. refresh() returns the latest available result, "
+                "which may belong to an earlier run."
             ) from None
         run_result = extract_payload(job_result.job_uuid, job, ReportRunResult)
 
