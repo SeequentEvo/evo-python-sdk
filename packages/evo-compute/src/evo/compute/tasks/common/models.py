@@ -365,6 +365,11 @@ class OutputTarget:
     """The JMESPath selector of an output that updates an existing attribute, kept so it can be
     evaluated against a typed copy of the target object found elsewhere in a batch."""
 
+    merges_filtered_update: bool = False
+    """Whether the output updates an existing attribute only where the task's target filter selects,
+    merging the new values into the latest version of the object. Such outputs can share an attribute
+    with each other in one batch. Where their filters overlap, the task that finishes last wins."""
+
 
 def _existing_attribute_alias_sets(target_obj: BaseObject) -> list[frozenset[str]]:
     """Build full alias sets (name, key, positive/negative index) for each existing attribute on ``target_obj``."""
@@ -522,6 +527,9 @@ def check_batch_output_collisions(
 ) -> None:
     """Verify that no two tasks in a ``run_tasks`` batch write to colliding outputs.
 
+    Outputs that only update an existing attribute where their task's target filter selects
+    (:attr:`OutputTarget.merges_filtered_update`) may share that attribute with each other.
+
     Raises:
         ValueError: If two tasks write to the same target object/attribute, or if a
             whole-target task shares a target object with another task in the batch.
@@ -537,7 +545,7 @@ def check_batch_output_collisions(
                     known_objects.setdefault(obj_id, obj)
 
     whole_object_claims: dict[str, str] = {}
-    attribute_claims_by_object: dict[str, list[tuple[frozenset[str], str, str | None]]] = {}
+    attribute_claims_by_object: dict[str, list[tuple[frozenset[str], str, str | None, bool]]] = {}
 
     for index, (runner_cls, params) in enumerate(zip(runner_classes, parameters, strict=True)):
         task_name = getattr(runner_cls, "task", type(params).__name__)
@@ -563,7 +571,7 @@ def check_batch_output_collisions(
 
             if output.attribute_aliases is None:
                 if existing_attr_claims := attribute_claims_by_object.get(obj_id):
-                    _, other_label, _ = existing_attr_claims[0]
+                    _, other_label, _, _ = existing_attr_claims[0]
                     raise ValueError(
                         f"Output collision in batch: {other_label} and {task_label} both write to target object "
                         f"{obj_id!r}."
@@ -572,14 +580,19 @@ def check_batch_output_collisions(
                 continue
 
             existing_list = attribute_claims_by_object.setdefault(obj_id, [])
-            for claimed_aliases, other_label, other_display in existing_list:
+            for claimed_aliases, other_label, other_display, other_merges in existing_list:
+                # Filtered updates from different tasks each change only the values their own filter selects.
+                if output.merges_filtered_update and other_merges and other_label != task_label:
+                    continue
                 if output.attribute_aliases & claimed_aliases:
                     attr_desc = output.display_attribute or other_display or next(iter(output.attribute_aliases))
                     raise ValueError(
                         f"Output collision in batch: {other_label} and {task_label} both write to attribute "
                         f"{attr_desc!r} on target object {obj_id!r}."
                     )
-            existing_list.append((output.attribute_aliases, task_label, output.display_attribute))
+            existing_list.append(
+                (output.attribute_aliases, task_label, output.display_attribute, output.merges_filtered_update)
+            )
 
 
 def extract_typed_object(value: Any) -> BaseObject | None:
@@ -942,6 +955,22 @@ class SourceTargetTaskParameters(TaskParameters):
         ("source_filter", "source"),
         ("target_filter", "target"),
     )
+    _merges_filtered_target_updates: ClassVar[bool] = False
+    """Whether the task, when it updates an existing attribute, only changes the values its
+    ``target_filter`` selects and merges them into the latest version of the target object."""
+
+    def output_targets(self) -> list[OutputTarget]:
+        return self._mark_filtered_updates(super().output_targets())
+
+    def _mark_filtered_updates(self, targets: list[OutputTarget]) -> list[OutputTarget]:
+        """Mark the updates of existing attributes that the task restricts with its target filter."""
+        if not self._merges_filtered_target_updates or getattr(self, "target_filter", None) is None:
+            return targets
+        # Only updates carry a selector. Creating the same attribute from two tasks still collides.
+        return [
+            replace(target, merges_filtered_update=True) if target.selector is not None else target
+            for target in targets
+        ]
 
     @model_validator(mode="before")
     @classmethod

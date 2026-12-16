@@ -342,7 +342,9 @@ async def run_tasks(
     Raises:
         TypeError: If any parameter type doesn't have a registered runner.
         ValueError: If two tasks would write to the same output. This is checked before
-            any task is submitted.
+            any task is submitted. Kriging, IDW and KNN tasks that each use a ``target_filter``
+            may still update the same existing attribute, because each one only changes the
+            values its filter selects.
 
     Example::
 

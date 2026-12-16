@@ -397,6 +397,7 @@ class KrigingParameters(SourceTargetTaskParameters):
         "kriging_method": _KRIGING_METHOD_ADAPTER.validate_python,
     }
     _nested_target_diagnostics_type: ClassVar[type[BaseModel] | None] = KrigingDiagnostics
+    _merges_filtered_target_updates: ClassVar[bool] = True
     _object_roles: ClassVar[Mapping[str, tuple[type, ...]]] = {
         "source": (BaseSpatialObject,),
         "target": (BaseSpatialObject,),
@@ -513,7 +514,7 @@ class KrigingParameters(SourceTargetTaskParameters):
                         known_name=self.diagnostics._attribute_names.get(field),
                     )
                 )
-        return targets
+        return self._mark_filtered_updates(targets)
 
 
 # =============================================================================
