@@ -815,7 +815,7 @@ wheels = [
 
 [[package]]
 name = "evo-blockmodels"
-version = "0.11.1"
+version = "0.12.0"
 source = { editable = "packages/evo-blockmodels" }
 dependencies = [
     { name = "evo-sdk-common" },

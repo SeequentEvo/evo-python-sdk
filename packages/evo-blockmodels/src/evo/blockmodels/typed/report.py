@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -38,8 +39,10 @@ import pandas as pd
 from evo.common import IContext, IFeedback
 from evo.common.utils import NoFeedback
 
+from .._utils import extract_payload
 from ..client import BlockModelAPIClient
 from ..endpoints.models import (
+    CreateReportNullValuesPolicy,
     CreateReportSpecification,
     Mesh,
     ReportAggregation,
@@ -48,6 +51,7 @@ from ..endpoints.models import (
     ReportCellStatus,
     ReportColumn,
     ReportingJobSpec,
+    ReportRunResult,
     ReportSpecificationWithJobUrl,
     ReportSpecificationWithLastRunInfo,
     UpdateReportSpecification,
@@ -69,6 +73,7 @@ from ..endpoints.models import (
 __all__ = [
     "Aggregation",
     "MassUnits",
+    "NullValuesPolicy",
     "Report",
     "ReportCategorySpec",
     "ReportCell",
@@ -104,6 +109,33 @@ class Aggregation(str, Enum):
     """Mass-weighted average - use for grades, densities, quality metrics, etc."""
 
 
+class NullValuesPolicy(str, Enum):
+    """How a report treats blocks with null values in a report column.
+
+    Use these values for the `null_values_policy` parameter in `ReportSpecificationData`
+    and `Report.update()`.
+    """
+
+    MARK_AS_INVALID = "MARK_AS_INVALID"
+    """Mark the affected report cells as invalid. This is the service default for new reports."""
+
+    IGNORE_VALUE = "IGNORE_VALUE"
+    """Skip the null value, but keep the block in the other columns."""
+
+    ZERO = "ZERO"
+    """Treat null values as zero."""
+
+    IGNORE_BLOCK = "IGNORE_BLOCK"
+    """Deprecated. Skip the whole block. Existing reports may still use it, but it can't be set."""
+
+
+def _check_null_values_policy(policy: NullValuesPolicy | str) -> NullValuesPolicy:
+    policy = NullValuesPolicy(policy)
+    if policy is NullValuesPolicy.IGNORE_BLOCK:
+        raise ValueError("NullValuesPolicy.IGNORE_BLOCK is deprecated and can't be set on a report")
+    return policy
+
+
 @dataclass(frozen=True, kw_only=True)
 class ReportColumnSpec:
     """Specification for a column in a report.
@@ -113,7 +145,8 @@ class ReportColumnSpec:
         - `Aggregation.MASS_AVERAGE` - Mass-weighted average (for grades)
         - `Aggregation.SUM` - Sum of values (for metal content)
     :param label: Display label for the column in the report.
-    :param output_unit_id: Unit ID for the output values. Use `Units` class constants:
+    :param output_unit_id: Unit ID for the output values. Defaults to the column's own unit.
+        Set it to convert the output to a compatible unit, using `Units` class constants:
         - `Units.GRAMS_PER_TONNE` - g/t (grades)
         - `Units.PERCENT` - % (grades)
         - `Units.PPM` - ppm (grades)
@@ -349,6 +382,8 @@ class ReportSpecificationData:
     :param run_now: Whether to run the report immediately after creation.
     :param volume_filter: Optional `VolumeFilter` that restricts the report to blocks inside or
         outside a triangle mesh. Requires ``preview=True`` when creating the report.
+    :param null_values_policy: How to treat null values in report columns. Use `NullValuesPolicy`.
+        Defaults to the service default (`NullValuesPolicy.MARK_AS_INVALID`).
 
     Example with density column::
 
@@ -395,6 +430,7 @@ class ReportSpecificationData:
     autorun: bool = True
     run_now: bool = True
     volume_filter: VolumeFilter | None = None
+    null_values_policy: NullValuesPolicy | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -490,6 +526,24 @@ class ReportResult:
         )
 
 
+def _units_by_column_id(columns: Iterable[Any]) -> dict[UUID, str | None]:
+    # Key by column ID, as column titles are only unique within a group.
+    units = {}
+    for col in columns:
+        try:
+            units[UUID(col.col_id)] = col.unit_id
+        except ValueError:
+            pass  # System columns (e.g. "i", "x") don't have UUIDs
+    return units
+
+
+async def _latest_column_units(client: BlockModelAPIClient, block_model_uuid: UUID) -> dict[UUID, str | None]:
+    versions = await client.list_versions(block_model_uuid)
+    if not versions:
+        return {}
+    return _units_by_column_id(versions[0].columns)
+
+
 class Report:
     """A typed wrapper for block model report specifications.
 
@@ -569,6 +623,14 @@ class Report:
         """The volume filter applied when this report runs, or None if the report isn't filtered."""
         return VolumeFilter._from_api(self._specification.volume_filter_options)
 
+    @property
+    def null_values_policy(self) -> NullValuesPolicy | None:
+        """How this report treats null values in report columns."""
+        policy = self._specification.null_values_policy
+        if policy is None:
+            return None
+        return NullValuesPolicy(policy.value if isinstance(policy, Enum) else policy)
+
     def _get_client(self) -> BlockModelAPIClient:
         """Get a BlockModelAPIClient for the current context."""
 
@@ -584,8 +646,12 @@ class Report:
         fb: IFeedback = NoFeedback,
         block_model_name: str | None = None,
         preview: bool = False,
+        column_unit_map: Mapping[UUID, str | None] | None = None,
     ) -> Report:
         """Create a new report specification.
+
+        Use this directly for block models that the typed block model classes don't support,
+        such as sub-blocked models.
 
         :param context: The context containing environment, connector, and cache.
         :param block_model_uuid: The UUID of the block model to create the report for.
@@ -595,11 +661,22 @@ class Report:
         :param block_model_name: The name of the block model (for display purposes).
         :param preview: Whether to send the ``API-Preview: opt-in`` header with report requests.
             Required when ``data.volume_filter`` is set.
+        :param column_unit_map: Mapping of column UUIDs to their unit IDs, used for columns without
+            an ``output_unit_id``. If not given, the units are read from the latest block model version.
         :return: A Report instance representing the created report.
+        :raises ValueError: If a column isn't in the block model, or a column without an
+            ``output_unit_id`` has no unit.
         """
 
         fb.progress(0.0, "Creating report specification...")
         environment = context.get_environment()
+        client = BlockModelAPIClient.from_context(context, preview=preview)
+        null_values_policy = (
+            _check_null_values_policy(data.null_values_policy) if data.null_values_policy is not None else None
+        )
+
+        if column_unit_map is None and any(col_spec.output_unit_id is None for col_spec in data.columns):
+            column_unit_map = await _latest_column_units(client, block_model_uuid)
 
         # Build columns list
         columns = []
@@ -607,12 +684,18 @@ class Report:
             col_id = column_id_map.get(col_spec.column_name)
             if col_id is None:
                 raise ValueError(f"Column '{col_spec.column_name}' not found in block model")
+            output_unit_id = col_spec.output_unit_id or (column_unit_map or {}).get(col_id)
+            if not output_unit_id:
+                raise ValueError(
+                    f"Column '{col_spec.column_name}' has no unit. Set the column unit, "
+                    "or set output_unit_id on its ReportColumnSpec."
+                )
             columns.append(
                 ReportColumn(
                     col_id=col_id,
                     label=col_spec._get_label(),
                     aggregation=ReportAggregation(col_spec.aggregation.value),
-                    output_unit_id=col_spec.output_unit_id or "",
+                    output_unit_id=output_unit_id,
                 )
             )
 
@@ -667,12 +750,10 @@ class Report:
         )
         if volume_filter_options is not None:
             spec.volume_filter_options = volume_filter_options
+        if null_values_policy is not None:
+            spec.null_values_policy = CreateReportNullValuesPolicy(null_values_policy.value)
 
         fb.progress(0.3, "Submitting to Block Model Service...")
-
-        # Call the API
-
-        client = BlockModelAPIClient.from_context(context, preview=preview)
 
         result = await client._reports_api.create_report_specification(
             workspace_id=str(environment.workspace_id),
@@ -694,6 +775,7 @@ class Report:
         description: str | None = None,
         autorun: bool | None = None,
         volume_filter: VolumeFilter | None = None,
+        null_values_policy: NullValuesPolicy | str | None = None,
         run_now: bool = False,
         fb: IFeedback = NoFeedback,
     ) -> Report:
@@ -708,6 +790,8 @@ class Report:
         :param autorun: Whether to run the report automatically when the block model is updated.
         :param volume_filter: New volume filter. Requires this report to have been created or
             listed with ``preview=True``.
+        :param null_values_policy: New policy for null values in report columns.
+            `NullValuesPolicy.IGNORE_BLOCK` is deprecated and can't be set.
         :param run_now: Whether to run the report immediately after updating it.
         :param fb: Optional feedback interface for progress reporting.
         :return: This report, with the updated specification.
@@ -730,6 +814,8 @@ class Report:
         if volume_filter is not None:
             volume_filter._check_workspace(self._context.get_environment().workspace_id)
             spec.volume_filter_options = volume_filter._to_api()
+        if null_values_policy is not None:
+            spec.null_values_policy = CreateReportNullValuesPolicy(_check_null_values_policy(null_values_policy).value)
 
         await self._submit_update(spec, run_now)
         fb.progress(1.0, "Report specification updated")
@@ -773,13 +859,21 @@ class Report:
             additional_headers=client._preview_headers(),
         )
 
-    async def run(self, version_uuid: UUID | None = None, fb: IFeedback = NoFeedback) -> ReportResult:
-        """Run the report to generate a new result.
+    async def run(
+        self,
+        version_uuid: UUID | None = None,
+        fb: IFeedback = NoFeedback,
+        timeout_seconds: float = 120.0,
+    ) -> ReportResult:
+        """Run the report and wait for the result.
 
         :param version_uuid: Optional specific version UUID to run the report on.
             If None, runs on the latest version.
         :param fb: Optional feedback interface for progress reporting.
+        :param timeout_seconds: Maximum time to wait for the reporting job (default 120 seconds).
         :return: The generated report result.
+        :raises TimeoutError: If the reporting job doesn't finish within the timeout.
+        :raises JobFailedException: If the reporting job fails.
         """
 
         fb.progress(0.0, "Running report...")
@@ -800,12 +894,25 @@ class Report:
             additional_headers=client._preview_headers(),
         )
 
-        fb.progress(0.5, "Fetching result...")
+        fb.progress(0.2, "Waiting for reporting job...")
+
+        try:
+            async with asyncio.timeout(timeout_seconds):
+                job = await client._poll_job_url(self._block_model_uuid, job_result.job_uuid)
+        except TimeoutError:
+            raise TimeoutError(
+                f"Reporting job {job_result.job_uuid} did not finish within {timeout_seconds} seconds. "
+                "It may still be running. refresh() returns the latest available result, "
+                "which may belong to an earlier run."
+            ) from None
+        run_result = extract_payload(job_result.job_uuid, job, ReportRunResult)
+
+        fb.progress(0.8, "Fetching result...")
 
         # Get the full result
         result = await client._reports_api.get_report_result(
             rs_id=str(self.id),
-            report_result_uuid=str(job_result.report_result_uuid),
+            report_result_uuid=str(run_result.report_result_uuid),
             workspace_id=str(environment.workspace_id),
             org_id=str(environment.org_id),
             bm_id=str(self._block_model_uuid),

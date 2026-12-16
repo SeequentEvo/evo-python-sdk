@@ -118,6 +118,14 @@ class RegularBlockModel(BaseTypedBlockModel):
             updated_dataframe,
             new_columns=["new_col"],
         )
+
+    The typed block model API only supports regular block models. For other grid types, such as
+    sub-blocked models, use `BlockModelAPIClient` directly, and create reports with `Report.create()`:
+
+        # Map the report's column names to their column IDs in the latest version
+        version = (await client.list_versions(bm_id))[0]
+        column_id_map = {col.title: UUID(col.col_id) for col in version.columns if col.title in ("Au", "domain")}
+        report = await Report.create(context, bm_id, report_data, column_id_map)
     """
 
     def __init__(
@@ -271,7 +279,10 @@ class RegularBlockModel(BaseTypedBlockModel):
 
         # Verify it's a regular grid
         if not isinstance(bm.grid_definition, RegularGridDefinition):
-            raise ValueError(f"Block model {bm_id} is not a regular grid. Got {type(bm.grid_definition).__name__}")
+            raise ValueError(
+                f"Block model {bm_id} is not a regular grid. Got {type(bm.grid_definition).__name__}. "
+                "To create reports on it, use Report.create() directly."
+            )
 
         fb.progress(0.2, "Querying block model data...")
 

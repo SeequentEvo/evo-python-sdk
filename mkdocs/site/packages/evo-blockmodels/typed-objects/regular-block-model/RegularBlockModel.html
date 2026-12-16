@@ -113,6 +113,13 @@ new_version = await block_model.update_attributes(
     new_columns=["new_col"],
 )
 </code></pre>
+<p>The typed block model API only supports regular block models. For other grid types, such as
+sub-blocked models, use <code>BlockModelAPIClient</code> directly, and create reports with <code>Report.create()</code>:</p>
+<pre><code># Map the report's column names to their column IDs in the latest version
+version = (await client.list_versions(bm_id))[0]
+column_id_map = {col.title: UUID(col.col_id) for col in version.columns if col.title in ("Au", "domain")}
+report = await Report.create(context, bm_id, report_data, column_id_map)
+</code></pre>
 
 
 

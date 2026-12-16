@@ -168,7 +168,7 @@ await bm.add_attribute(data_df, &quot;new_attribute&quot;, unit=&quot;g/t&quot;)
 
 # Create and run a report
 report = await bm.create_report(spec)
-result = await report.run(manager)
+result = await report.run()
 df = result.to_dataframe()
 </code></pre>
 <p>After a compute task (e.g., kriging) adds attributes on the server, call <code>refresh()</code> to update the local object:</p>

@@ -315,7 +315,24 @@ Do NOT use with <code>density_value</code> or <code>density_unit_id</code>.</p>
             <td>
               <div class="doc-md-description">
                 <p>Optional <code>VolumeFilter</code> that restricts the report to blocks inside or
-    outside a triangle mesh. Requires <code>preview=True</code> when creating the report.</p>
+outside a triangle mesh. Requires <code>preview=True</code> when creating the report.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>null_values_policy</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="evo.blockmodels.typed.report.NullValuesPolicy" href="NullValuesPolicy.html#evo.blockmodels.typed.report.NullValuesPolicy">NullValuesPolicy</a> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>How to treat null values in report columns. Use <code>NullValuesPolicy</code>.
+    Defaults to the service default (<code>NullValuesPolicy.MARK_AS_INVALID</code>).</p>
 <p>Example with density column::</p>
 <pre><code>&gt;&gt;&gt; data = ReportSpecificationData(
 ...     name="Gold Resource Report",

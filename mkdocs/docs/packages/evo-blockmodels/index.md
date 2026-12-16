@@ -20,6 +20,8 @@ The full functionality of `evo-blockmodels` — creating, retrieving, updating a
 
 The typed module provides intuitive classes for creating, retrieving, and updating regular block models with pandas DataFrame support.
 
+The typed module only supports regular block models. For other grid types, such as sub-blocked models, use `BlockModelAPIClient` directly, and create reports with `Report.create()` (see [Reports on other grid types](#reports-on-other-grid-types)).
+
 ### Creating a block model
 
 ```python
@@ -59,24 +61,41 @@ Reports provide resource estimation summaries for block models — calculating t
 
 ```python
 from evo.blockmodels.typed import (
-    Report, ReportSpecificationData, ReportColumnSpec, ReportCategorySpec,
-    Aggregation, MassUnits, Units,
+    ReportSpecificationData, ReportColumnSpec, ReportCategorySpec,
+    Aggregation, MassUnits, NullValuesPolicy,
 )
 
 spec = ReportSpecificationData(
     name="Grade Report",
-    category=ReportCategorySpec(column_name="domain"),
+    categories=[ReportCategorySpec(column_name="domain")],
     columns=[
-        ReportColumnSpec(
-            column_name="Au",
-            aggregation=Aggregation.MASS_AVERAGE,
-            output_unit_id=Units.GRAMS_PER_TONNE,
-        ),
+        # The output unit defaults to the column's unit. Set output_unit_id to convert it.
+        ReportColumnSpec(column_name="Au", aggregation=Aggregation.MASS_AVERAGE),
     ],
-    mass_units=MassUnits.TONNES,
+    mass_unit_id=MassUnits.TONNES,
+    density_column_name="density",
+    null_values_policy=NullValuesPolicy.MARK_AS_INVALID,
+    run_now=False,
 )
 
-report = await Report.create(context, block_model, spec)
-result = await report.run(context)
+report = await block_model.create_report(spec)
+result = await report.run()  # Waits for the reporting job to finish
 df = result.to_dataframe()  # Tonnages and grades by domain
+```
+
+### Reports on other grid types
+
+For block models the typed module doesn't support, such as sub-blocked models, create the report with `Report.create()` and a mapping of column names to column IDs:
+
+```python
+from uuid import UUID
+
+from evo.blockmodels import BlockModelAPIClient
+from evo.blockmodels.typed import Report
+
+client = BlockModelAPIClient.from_context(context)
+version = (await client.list_versions(block_model_id))[0]
+column_id_map = {col.title: UUID(col.col_id) for col in version.columns if col.title in ("Au", "domain", "density")}
+
+report = await Report.create(context, block_model_id, spec, column_id_map)
 ```

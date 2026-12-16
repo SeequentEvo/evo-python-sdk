@@ -28,7 +28,7 @@ from ..client import BlockModelAPIClient
 from ..data import BlockModel, ListingVersion, Version
 from ..endpoints.models import ColumnHeaderType
 from ._utils import dataframe_to_pyarrow, get_attribute_columns
-from .report import Report, ReportSpecificationData
+from .report import Report, ReportSpecificationData, _units_by_column_id
 from .types import Point3
 
 __all__ = [
@@ -310,6 +310,12 @@ class BaseTypedBlockModel(ABC):
                         pass
         return result
 
+    def _get_column_unit_map(self) -> dict[UUID, str | None]:
+        """Get a mapping of column UUIDs to their unit IDs from the current version."""
+        if not self._version:
+            return {}
+        return _units_by_column_id(self._version.columns)
+
     async def create_report(
         self,
         data: ReportSpecificationData,
@@ -354,6 +360,7 @@ class BaseTypedBlockModel(ABC):
             block_model_uuid=self._metadata.id,
             data=data,
             column_id_map=column_id_map,
+            column_unit_map=self._get_column_unit_map(),
             fb=fb,
             block_model_name=self.name,
             preview=preview,
