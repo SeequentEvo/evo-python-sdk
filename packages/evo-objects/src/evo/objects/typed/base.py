@@ -14,7 +14,7 @@ from __future__ import annotations
 import copy
 import sys
 import weakref
-from collections.abc import Sequence
+from collections.abc import Coroutine, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, ClassVar
 from uuid import UUID
@@ -457,7 +457,7 @@ class BaseObject(_BaseObject):
         data: BaseObjectData,
         parent: str | None = None,
         path: str | None = None,
-    ) -> BaseObject:
+    ) -> Coroutine[Any, Any, Self]:
         """Create a new object.
 
         The type of Geoscience Object created is determined by the type of `data` provided.
@@ -466,6 +466,7 @@ class BaseObject(_BaseObject):
         :param data: The data that will be used to create the object.
         :param parent: Optional parent path for the object.
         :param path: Full path to the object, can't be used with parent.
+        :return: A coroutine that resolves to the newly created object.
         """
         object_type = cls._get_object_type_from_data(data)
         return object_type._create(context, data, parent, path)
