@@ -142,6 +142,10 @@ async def run(
     Returns:
         TaskResult for a single task, or TaskResults for multiple tasks
 
+    Raises:
+        ValueError: If two of the tasks would write to the same output. This is checked
+            before any task is submitted.
+
     Example (single task)::
 
         >>> from evo.compute.tasks import run, SearchNeighborhood, Target

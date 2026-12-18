@@ -522,6 +522,15 @@ class TestFilter(TestCase):
         with self.assertRaises(ValueError):
             FilterCondition(attribute="domain_attribute", operator="in", threshold=1.0)
 
+    def test_membership_operators_accept_an_empty_values_list(self):
+        """Like the service, an empty list is allowed: ``not_in`` excludes nothing and ``in`` matches nothing."""
+        for operator in ("in", "not_in"):
+            with self.subTest(operator=operator):
+                f = Filter(where=FilterCondition(attribute="domain_attribute", operator=operator, values=[]))
+                dumped = f.model_dump()
+                self.assertEqual(dumped["where"]["values"], [])
+                self.assertEqual(Filter.model_validate(dumped), f)
+
     def test_numeric_operator_requires_threshold(self):
         """Numeric operators must be paired with threshold, not values."""
         with self.assertRaises(ValueError):

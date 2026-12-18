@@ -109,7 +109,9 @@ its type, allowing different task types to be run together.</p>
 <p>Returns:
     List of results in the same order as the input parameters.</p>
 <p>Raises:
-    TypeError: If any parameter type doesn't have a registered runner.</p>
+    TypeError: If any parameter type doesn't have a registered runner.
+    ValueError: If two tasks would write to the same output. This is checked before
+        any task is submitted.</p>
 <p>Example::</p>
 <pre><code>&gt;&gt;&gt; results = await run_tasks(manager, [
 ...     KrigingParameters(...),
