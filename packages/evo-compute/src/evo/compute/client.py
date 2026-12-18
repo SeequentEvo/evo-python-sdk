@@ -95,8 +95,10 @@ class JobClient(Generic[T_Result]):
         :param task: The task to be executed.
         :param job_id: The job ID.
         :param result_type: The type to validate the result against.
-        :param preview: Include the ``opt-in`` flag in addition to any named flags.
-        :param preview_flags: One flag or a sequence of flags for every job request.
+        :param preview: Deprecated; pass named ``preview_flags`` instead. Set to ``True`` to send only the legacy
+            ``opt-in`` flag, which requests all preview features available on each endpoint. Named flags are ignored.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each job request includes the flags as a comma-separated list in the ``API-Preview`` header.
         """
         self._connector = connector.with_preview_flags(preview_flags, preview=preview)
         self._org_id = org_id
@@ -147,8 +149,10 @@ class JobClient(Generic[T_Result]):
         :param connector: The API connector to use.
         :param url: The status URL of a submitted job.
         :param result_type: The type to validate the result against.
-        :param preview: Include the ``opt-in`` flag in addition to any named flags.
-        :param preview_flags: One flag or a sequence of flags for every job request.
+        :param preview: Deprecated; pass named ``preview_flags`` instead. Set to ``True`` to send only the legacy
+            ``opt-in`` flag, which requests all preview features available on each endpoint. Named flags are ignored.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each job request includes the flags as a comma-separated list in the ``API-Preview`` header.
 
         :return: A client for managing the referenced job.
         """
@@ -187,8 +191,11 @@ class JobClient(Generic[T_Result]):
         :param task: The task to be executed.
         :param parameters: The parameters for the task.
         :param result_type: The type to validate the result against.
-        :param preview: Include the ``opt-in`` flag in addition to any named flags.
-        :param preview_flags: Flags for submission and every subsequent job request.
+        :param preview: Deprecated; pass named ``preview_flags`` instead. Set to ``True`` to send only the legacy
+            ``opt-in`` flag, which requests all preview features available on each endpoint. Named flags are ignored.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            The submission and all subsequent job requests include the flags as a comma-separated list in the
+            ``API-Preview`` header.
 
         :return: The job that was created.
 

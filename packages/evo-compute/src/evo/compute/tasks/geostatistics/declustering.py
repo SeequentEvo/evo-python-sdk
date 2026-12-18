@@ -35,7 +35,7 @@ Example — IDW declustering::
     ...         max_samples=20,
     ...     ),
     ... )
-    >>> result = await run(context, params)
+    >>> result = await run(context, params, preview_flags=["geostatistics-preview"])
 
 Example — KNN declustering::
 
@@ -50,7 +50,7 @@ Example — KNN declustering::
     ...         max_samples=1,
     ...     ),
     ... )
-    >>> result = await run(context, params)
+    >>> result = await run(context, params, preview_flags=["geostatistics-preview"])
 """
 
 from __future__ import annotations
@@ -361,7 +361,7 @@ class DeclusteringRunner(
 
     Automatically registered — used by ``run()`` for dispatch, or directly::
 
-        result = await DeclusteringRunner(context, params)
+        result = await DeclusteringRunner(context, params, preview_flags=["geostatistics-preview"])
     """
 
     async def _get_result(self, raw_result: DeclusteringResultModel) -> DeclusteringResult:

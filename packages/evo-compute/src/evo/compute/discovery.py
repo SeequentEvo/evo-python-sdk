@@ -49,7 +49,8 @@ class DiscoveryClient:
     :param org_id: The organization ID.
     :param cache_ttl_seconds: How long a fetched catalogue is cached before the next call
         re-fetches it. Pass ``force_refresh=True`` to any accessor to re-fetch sooner.
-    :param preview_flags: One flag or a sequence of flags for every catalogue request.
+    :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+        Each catalogue request includes the flags as a comma-separated list in the ``API-Preview`` header.
     """
 
     def __init__(
@@ -80,7 +81,8 @@ class DiscoveryClient:
 
         :param context: The context to create the client from (provides the connector and org id).
         :param cache_ttl_seconds: The catalogue cache time-to-live, in seconds.
-        :param preview_flags: One flag or a sequence of flags for every catalogue request.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each catalogue request includes the flags as a comma-separated list in the ``API-Preview`` header.
 
         :return: A DiscoveryClient instance.
         """

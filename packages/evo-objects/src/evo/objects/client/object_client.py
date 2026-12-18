@@ -98,7 +98,8 @@ class DownloadedObject(IContext):
         :param urls_by_name: A mapping of data names to their initial download URLs.
         :param connector: The API connector to use for downloading data.
         :param cache: An optional cache to use for data downloads.
-        :param preview_flags: One flag or a sequence of flags for this object's API requests.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            API requests for this object include the flags as a comma-separated list in the ``API-Preview`` header.
         """
         self._object = object_
         self._metadata = metadata
@@ -125,7 +126,9 @@ class DownloadedObject(IContext):
         :param request_timeout: An optional timeout to use for API requests. See evo.common.APIConnector for details.
         :param deleted: When true, deleted objects can also be downloaded, including objects in deleted folders.
             Active objects are still returned. Only supported for references by object ID.
-        :param preview_flags: Flags for the download and subsequent Object API requests.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            The download request and subsequent Object API requests include the flags as a comma-separated list
+            in the ``API-Preview`` header.
 
         :raises ValueError: If the reference is invalid, if the connector base URL does not match the reference hub
             URL, or if `deleted` is true for a reference by object path.
@@ -184,7 +187,9 @@ class DownloadedObject(IContext):
         :param context: The context providing the connector and cache.
         :param reference: The reference to the object to download, or a URL as a string that can be parsed into
             a reference.
-        :param preview_flags: Flags for the download and subsequent Object API requests.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            The download request and subsequent Object API requests include the flags as a comma-separated list
+            in the ``API-Preview`` header.
 
         :raises ValueError: If the reference is invalid, or if the connector base URL does not match the reference hub URL.
         """

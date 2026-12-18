@@ -350,7 +350,8 @@
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Include the <code>opt-in</code> flag in addition to any named flags.</p>
+                <p>Deprecated; pass named <code>preview_flags</code> instead. Set to <code>True</code> to send only the legacy
+<code>opt-in</code> flag, which requests all preview features available on each endpoint. Named flags are ignored.</p>
               </div>
             </td>
             <td>
@@ -366,7 +367,8 @@
             </td>
             <td>
               <div class="doc-md-description">
-                <p>One flag or a sequence of flags for every job request.</p>
+                <p>Pass one flag name or a sequence of names to opt in to specific preview features.
+Each job request includes the flags as a comma-separated list in the <code>API-Preview</code> header.</p>
               </div>
             </td>
             <td>
@@ -477,7 +479,8 @@
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Include the <code>opt-in</code> flag in addition to any named flags.</p>
+                <p>Deprecated; pass named <code>preview_flags</code> instead. Set to <code>True</code> to send only the legacy
+<code>opt-in</code> flag, which requests all preview features available on each endpoint. Named flags are ignored.</p>
               </div>
             </td>
             <td>
@@ -493,7 +496,8 @@
             </td>
             <td>
               <div class="doc-md-description">
-                <p>One flag or a sequence of flags for every job request.</p>
+                <p>Pass one flag name or a sequence of names to opt in to specific preview features.
+Each job request includes the flags as a comma-separated list in the <code>API-Preview</code> header.</p>
               </div>
             </td>
             <td>
@@ -662,7 +666,8 @@
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Include the <code>opt-in</code> flag in addition to any named flags.</p>
+                <p>Deprecated; pass named <code>preview_flags</code> instead. Set to <code>True</code> to send only the legacy
+<code>opt-in</code> flag, which requests all preview features available on each endpoint. Named flags are ignored.</p>
               </div>
             </td>
             <td>
@@ -678,7 +683,9 @@
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Flags for submission and every subsequent job request.</p>
+                <p>Pass one flag name or a sequence of names to opt in to specific preview features.
+The submission and all subsequent job requests include the flags as a comma-separated list in the
+<code>API-Preview</code> header.</p>
               </div>
             </td>
             <td>

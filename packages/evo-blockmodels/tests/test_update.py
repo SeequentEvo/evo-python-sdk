@@ -137,17 +137,9 @@ class TestUpdateBlockModel(TestWithConnector, TestWithStorage):
         TestWithStorage.setUp(self)
         self.bms_client = BlockModelAPIClient(connector=self.connector, environment=self.environment, cache=self.cache)
         self.bms_client_without_cache = BlockModelAPIClient(connector=self.connector, environment=self.environment)
-        self.preview_client_without_cache = BlockModelAPIClient(
-            connector=self.connector,
-            environment=self.environment,
-            preview=True,
-        )
-        self.preview_client = BlockModelAPIClient(
-            connector=self.connector,
-            environment=self.environment,
-            cache=self.cache,
-            preview=True,
-        )
+        with self.assertWarnsRegex(DeprecationWarning, "preview_flags"):
+            self.preview_client_without_cache = BlockModelAPIClient(self.environment, self.connector, preview=True)
+            self.preview_client = BlockModelAPIClient(self.environment, self.connector, self.cache, preview=True)
         self.setup_universal_headers(get_header_metadata(BlockModelAPIClient.__module__))
 
     @property

@@ -483,14 +483,15 @@ class TestJobClientPreview(TestWithConnector):
 
     def setUp(self) -> None:
         super().setUp()
-        self.job = JobClient(
-            connector=self.connector,
-            org_id=TEST_ORG.id,
-            topic=TEST_TOPIC,
-            task=TEST_TASK,
-            job_id=TEST_JOB_ID,
-            preview=True,
-        )
+        with self.assertWarnsRegex(DeprecationWarning, "preview_flags"):
+            self.job = JobClient(
+                connector=self.connector,
+                org_id=TEST_ORG.id,
+                topic=TEST_TOPIC,
+                task=TEST_TASK,
+                job_id=TEST_JOB_ID,
+                preview=True,
+            )
         self.setup_universal_headers(get_header_metadata(JobClient.__module__))
 
     @property
@@ -503,7 +504,9 @@ class TestJobClientPreview(TestWithConnector):
 
     def test_from_url_with_preview(self) -> None:
         """Test that a job can be constructed from a URL with preview enabled."""
-        job = JobClient.from_url(self.connector, self.job_url, preview=True)
+        with self.assertWarnsRegex(DeprecationWarning, "preview_flags") as caught:
+            job = JobClient.from_url(self.connector, self.job_url, preview=True)
+        self.assertEqual(__file__, caught.filename)
         self.assertEqual(TEST_JOB_ID, job.id)
         self.assertEqual(TEST_TOPIC, job.topic)
         self.assertEqual(TEST_TASK, job.task)
@@ -511,9 +514,7 @@ class TestJobClientPreview(TestWithConnector):
     async def test_submit_retains_named_flags_for_job_lifecycle(self) -> None:
         flags = ["task-preview"]
         with self.transport.set_http_response(303, headers={"Location": self.job_url}):
-            job = await JobClient.submit(
-                self.connector, TEST_ORG.id, TEST_TOPIC, TEST_TASK, {}, preview=True, preview_flags=flags
-            )
+            job = await JobClient.submit(self.connector, TEST_ORG.id, TEST_TOPIC, TEST_TASK, {}, preview_flags=flags)
         flags.clear()
         with self.transport.set_http_response(200, json.dumps(load_test_data("job-response-succeeded.json"))):
             await job.get_status()
@@ -521,13 +522,25 @@ class TestJobClientPreview(TestWithConnector):
         with self.transport.set_http_response(204):
             await job.cancel()
         self.assertEqual(
-            ["opt-in, task-preview"] * 4,
+            ["task-preview"] * 4,
             [call.kwargs["headers"].get("API-Preview") for call in self.transport.request.await_args_list],
         )
 
+    async def test_submit_with_preview_sends_only_opt_in_with_deprecation_warning(self) -> None:
+        with self.transport.set_http_response(303, headers={"Location": self.job_url}):
+            with self.assertWarnsRegex(DeprecationWarning, "opt-in") as caught:
+                await JobClient.submit(
+                    self.connector, TEST_ORG.id, TEST_TOPIC, TEST_TASK, {}, preview=True, preview_flags="task-preview"
+                )
+        self.assertEqual(__file__, caught.filename)
+        self.assertEqual("opt-in", self.transport.request.call_args.kwargs["headers"]["API-Preview"])
+
     async def test_submit_with_preview(self) -> None:
         """Test that a job can be submitted with preview header."""
-        with self.transport.set_http_response(status_code=303, headers={"Location": self.job_url}):
+        with (
+            self.transport.set_http_response(status_code=303, headers={"Location": self.job_url}),
+            self.assertWarnsRegex(DeprecationWarning, "preview_flags"),
+        ):
             job = await JobClient.submit(
                 connector=self.connector,
                 org_id=TEST_ORG.id,

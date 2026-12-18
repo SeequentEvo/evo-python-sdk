@@ -37,6 +37,11 @@ class TestFileApiClient(TestWithConnector):
         )
         self.assertIsInstance(client, FileAPIClient)
 
+    def test_explicit_opt_in_warns_at_the_client_call(self) -> None:
+        with self.assertWarnsRegex(DeprecationWarning, "preview_flags") as caught:
+            FileAPIClient(self.environment, self.connector, preview_flags="opt-in")
+        self.assertEqual(__file__, caught.filename)
+
     async def test_list_files_with_preview(self) -> None:
         context = StaticContext.from_environment(self.environment, self.connector)
         client = FileAPIClient.from_context(context, preview_flags="files-preview")

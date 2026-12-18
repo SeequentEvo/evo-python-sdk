@@ -104,7 +104,8 @@ class DiscoveryAPIClient:
     def __init__(self, connector: APIConnector, *, preview_flags: Sequence[str] = ()) -> None:
         """
         :param connector: The API connector to use for making requests.
-        :param preview_flags: One flag or a sequence of flags for every discovery request.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each discovery request includes the flags as a comma-separated list in the ``API-Preview`` header.
         """
         self._connector = connector.with_preview_flags(preview_flags)
 

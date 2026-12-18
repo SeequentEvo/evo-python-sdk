@@ -56,8 +56,10 @@ class ObjectAPIClient(BaseAPIClient):
         :param environment: The target Evo environment, providing org and workspace IDs.
         :param connector: The API connector to use for making API calls.
         :param cache: An optional cache to use for data downloads.
-        :param preview_flags: One flag or a sequence of flags for every Object API request, including reads
-            and writes. No flags are added by default. Direct storage transfers are unaffected.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            The client sends the flags as a comma-separated list in the ``API-Preview`` header on all Object API
+            requests, including reads and writes. By default, the client adds no flags. Direct storage transfers
+            are unaffected.
         """
         super().__init__(environment, connector, preview_flags=preview_flags)
         self._stages_api = StagesApi(connector=self._connector)
@@ -72,7 +74,8 @@ class ObjectAPIClient(BaseAPIClient):
         The context must have a hub_url, org_id, and workspace_id set.
 
         :param context: The context to create the client from.
-        :param preview_flags: One flag or a sequence of flags for every Object API request.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each Object API request includes the flags as a comma-separated list in the ``API-Preview`` header.
         :return: An ObjectAPIClient instance.
         """
         return cls(

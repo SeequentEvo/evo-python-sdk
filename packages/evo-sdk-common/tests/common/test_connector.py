@@ -11,6 +11,7 @@
 
 import datetime
 import json
+import warnings
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from enum import Enum
@@ -101,6 +102,22 @@ class TestAPIConnector(TestWithConnector):
         for invalid in ("", "two flags", "first,second", "flag\r\n", ["valid", ""]):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "HTTP token"):
                 self.connector.with_preview_flags(invalid)
+        with self.assertRaisesRegex(ValueError, "HTTP token"):
+            self.connector.with_preview_flags(["opt-in", "bad flag"])
+
+    async def test_legacy_opt_in_is_sent_alone_with_deprecation_warning(self) -> None:
+        for flags, preview in ((["named", "opt-in"], False), ("named", True), ((), True)):
+            with self.subTest(flags=flags, preview=preview):
+                with self.assertWarnsRegex(DeprecationWarning, "opt-in") as caught:
+                    client = self.connector.with_preview_flags(flags, preview=preview)
+                self.assertEqual(__file__, caught.filename)
+                await client.call_api(RequestMethod.GET, "", response_types_map={"200": bytes})
+                self.assertEqual("opt-in", self.transport.request.call_args.kwargs["headers"]["API-Preview"])
+
+    def test_named_preview_flags_do_not_warn(self) -> None:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            self.connector.with_preview_flags(["first", "second"])
 
     async def test_open(self) -> None:
         """Test that the connector opens the transport when opened."""

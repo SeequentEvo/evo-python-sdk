@@ -15,10 +15,11 @@ import datetime
 import functools
 import json
 import re
+import warnings
 from collections.abc import Mapping, Sequence
 from copy import copy
 from enum import Enum
-from inspect import isclass
+from inspect import currentframe, isclass
 from types import GenericAlias, NoneType, TracebackType, UnionType
 from typing import Any, ParamSpec, TypeVar
 from urllib.parse import quote, urlencode
@@ -53,15 +54,33 @@ __all__ = [
 T = TypeVar("T")
 P = ParamSpec("P")
 _HTTP_TOKEN = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+_LEGACY_PREVIEW_FLAG = "opt-in"
 
 
 def _normalize_preview_flags(flags: Sequence[str], *, preview: bool) -> tuple[str, ...]:
     values = (flags,) if isinstance(flags, str) else tuple(flags)
-    if preview:
-        values = ("opt-in", *values)
     if any(not isinstance(flag, str) or not _HTTP_TOKEN.fullmatch(flag) for flag in values):
         raise ValueError("Each preview flag must be a non-empty HTTP token")
+    # The legacy flag already enables every preview feature, so named flags would be redundant.
+    if preview or _LEGACY_PREVIEW_FLAG in values:
+        return (_LEGACY_PREVIEW_FLAG,)
     return tuple(dict.fromkeys(values))
+
+
+def _warn_legacy_preview_flag() -> None:
+    # SDK clients and helpers call this at different stack depths, so attribute the warning to the first caller
+    # outside the SDK. Python's default filters only show DeprecationWarnings attributed to __main__.
+    frame = currentframe()
+    stacklevel = 1
+    while frame is not None and frame.f_globals.get("__name__", "").startswith("evo."):
+        frame = frame.f_back
+        stacklevel += 1
+    warnings.warn(
+        "Using 'opt-in' or preview=True is deprecated because it enables every preview feature on an endpoint. "
+        "Pass specific feature names in preview_flags instead.",
+        DeprecationWarning,
+        stacklevel=stacklevel,
+    )
 
 
 def retry_on_auth_error(func):  # No type annotation to prevent hiding the signature of the decorated function.
@@ -131,15 +150,22 @@ class APIConnector:
     def with_preview_flags(self, preview_flags: Sequence[str] = (), *, preview: bool = False) -> APIConnector:
         """Return a client-local connector sharing the transport and authorizer.
 
-        :param preview_flags: One flag or a sequence of flags for every API request. An empty sequence
-            leaves the connector unchanged. Explicit request headers take precedence over client flags,
-            which take precedence over the connector's additional headers.
-        :param preview: Include the legacy ``opt-in`` flag before any named flags.
+        If ``preview`` is ``True`` or ``preview_flags`` contains ``opt-in``, the connector sends only ``opt-in``,
+        ignores any named flags and emits a :class:`DeprecationWarning`.
+
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            The connector sends the flags as a comma-separated list in the ``API-Preview`` header on each request.
+            Explicit request headers take precedence over client flags, which take precedence over the connector's
+            additional headers. With no flags and ``preview=False``, this method returns the connector unchanged.
+        :param preview: Deprecated; pass named ``preview_flags`` instead. Set to ``True`` to send the legacy
+            ``opt-in`` flag, which requests all preview features available on each endpoint.
         :raises ValueError: If a flag is not a non-empty HTTP token.
         """
         flags = _normalize_preview_flags(preview_flags, preview=preview)
         if not flags:
             return self
+        if flags == (_LEGACY_PREVIEW_FLAG,):
+            _warn_legacy_preview_flag()
         scoped = copy(self)
         scoped._original = self.without_preview_flags()
         scoped._preview_header = ", ".join(flags)

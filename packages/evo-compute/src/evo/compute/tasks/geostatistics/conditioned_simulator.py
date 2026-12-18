@@ -179,10 +179,16 @@ class ConSimParameters(BaseModel):
     """Reference to the target 3D grid."""
 
     filter: Filter | None = None
-    """Optional filter restricting the simulation to a subset of target-grid locations."""
+    """Optional filter restricting the simulation to a subset of target-grid locations.
+
+    Requires ``preview_flags=["rfc-185-filters"]``.
+    """
 
     source_filter: Filter | None = None
-    """Optional filter restricting conditioning to a subset of the source data."""
+    """Optional filter restricting conditioning to a subset of the source data.
+
+    Requires ``preview_flags=["rfc-185-filters"]``.
+    """
 
     neighborhood: SimpleSearchNeighborhood
     """Search neighborhood for conditioning."""

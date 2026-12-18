@@ -34,7 +34,8 @@ class BaseAPIClient:
         """
         :param environment: The environment object
         :param connector: The connector object.
-        :param preview_flags: One flag or a sequence of flags for every API request by this client.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            The client sends the flags as a comma-separated list in the ``API-Preview`` header on each API request.
         """
         self._environment = environment
         self._connector = connector.with_preview_flags(preview_flags)
@@ -44,7 +45,8 @@ class BaseAPIClient:
         """Creates an API client from the given context.
 
         :param context: The context to create the client from.
-        :param preview_flags: One flag or a sequence of flags for every API request by this client.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            The client sends the flags as a comma-separated list in the ``API-Preview`` header on each API request.
         :return: The created API client.
         """
         return cls(

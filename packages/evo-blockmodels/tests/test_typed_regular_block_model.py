@@ -976,6 +976,19 @@ class TestBaseTypedBlockModelVersionsAndMetadata(TestWithConnector, TestWithStor
     def context(self):
         return self._context
 
+    async def test_list_reports_with_preview_sends_opt_in_with_deprecation_warning(self) -> None:
+        from evo.blockmodels import BlockModelAPIClient
+
+        block_model = _make_block_model_instance(self.context, BlockModelAPIClient.from_context(self.context))
+        page = {"count": 0, "limit": 50, "offset": 0, "results": [], "total": 0, "referenced_units": []}
+        with (
+            self.transport.set_http_response(200, json.dumps(page)),
+            self.assertWarnsRegex(DeprecationWarning, "preview_flags") as caught,
+        ):
+            await block_model.list_reports(preview=True)
+        self.assertEqual(__file__, caught.filename)
+        self.assertEqual("opt-in", self.transport.request.call_args.kwargs["headers"]["API-Preview"])
+
     async def test_get_versions(self) -> None:
         """Test retrieving all versions of a block model."""
         from evo.blockmodels import BlockModelAPIClient

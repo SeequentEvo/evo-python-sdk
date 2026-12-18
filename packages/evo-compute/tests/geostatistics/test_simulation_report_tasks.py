@@ -347,7 +347,9 @@ class TestSimulationReportRunnerAsync(unittest.IsolatedAsyncioTestCase):
             await SimulationReportRunner(context, params)
 
         _, kwargs = mock_submit.call_args
-        self.assertFalse(kwargs.get("preview", True))
+        connector = context.get_connector.return_value
+        connector.with_preview_flags.assert_called_once_with((), preview=False)
+        self.assertIs(kwargs["connector"], connector.with_preview_flags.return_value)
 
 
 # ---------------------------------------------------------------------------

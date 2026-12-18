@@ -81,7 +81,9 @@ class WorkspaceAPIClient:
 
         :param connector: The API connector to use for making requests.
         :param org_id: The target organization ID.
-        :param preview_flags: Flags for every workspace request unless overridden by a method's ``api_preview``.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each workspace request includes the flags as a comma-separated list in the ``API-Preview`` header
+            unless the method's ``api_preview`` argument overrides them for that request.
         """
         connector = connector.with_preview_flags(preview_flags)
         self._connector = connector
@@ -101,7 +103,9 @@ class WorkspaceAPIClient:
         The context must have a hub_url and org_id set.
 
         :param context: The context to create the client from.
-        :param preview_flags: One flag or a sequence of flags for every workspace request.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each workspace request includes the flags as a comma-separated list in the ``API-Preview`` header
+            unless the method's ``api_preview`` argument overrides them for that request.
         :return: A WorkspaceAPIClient instance.
         """
         return cls(connector=context.get_connector().with_preview_flags(preview_flags), org_id=context.get_org_id())

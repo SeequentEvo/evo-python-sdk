@@ -26,11 +26,14 @@ Defining a new task runner is as simple as:
         task="kriging",
     ): ...
 
+Tasks that are still in preview require API preview flags, which callers pass with
+``preview_flags`` (for example ``preview_flags=["geostatistics-preview"]``).
+
 Advanced users can run tasks directly:
 
 .. code-block:: python
 
-    result = await KrigingRunner(context, params, preview=True)
+    result = await KrigingRunner(context, params)
 
 Notebook users use the unified ``run()`` function which dispatches automatically:
 
@@ -38,7 +41,7 @@ Notebook users use the unified ``run()`` function which dispatches automatically
 
     from evo.compute.tasks import run
 
-    result = await run(manager, params, preview=True)
+    result = await run(manager, params)
 """
 
 from __future__ import annotations
@@ -46,7 +49,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from typing import Any, ClassVar, Generic, TypeVar, get_args, get_origin
 
 from evo.common import IContext
@@ -169,7 +172,7 @@ class TaskRunner(ABC, Generic[TParams, TResultModel, TResult]):
 
     Example — advanced direct usage::
 
-        result = await KrigingRunner(context, params, preview=True)
+        result = await KrigingRunner(context, params)
         df = await result.to_dataframe()
     """
 
@@ -216,14 +219,27 @@ class TaskRunner(ABC, Generic[TParams, TResultModel, TResult]):
         context: IContext,
         params: TParams,
         *,
+        preview_flags: Sequence[str] = (),
         preview: bool = False,
         polling_interval_seconds: float = 5.0,
         retry: Retry | None = None,
         fb: IFeedback = NoFeedback,
     ) -> None:
+        """
+        :param context: The context providing the connector and org ID.
+        :param params: The task parameters.
+        :param preview_flags: Named API preview features to enable, such as ``"geostatistics-preview"`` for tasks
+            that are still in preview.
+        :param preview: Deprecated; use ``preview_flags`` instead. Set to ``True`` to send the legacy ``opt-in``
+            flag, which enables every preview feature and emits a :class:`DeprecationWarning`.
+        :param polling_interval_seconds: How often to poll for job completion.
+        :param retry: The retry policy used while polling.
+        :param fb: Feedback interface for progress updates.
+        """
         self._context = context
         self._params = params
-        self._preview = preview
+        # Scope the connector here, rather than when awaited, so a deprecation warning points at the caller.
+        self._connector = context.get_connector().with_preview_flags(preview_flags, preview=preview)
         self._polling_interval_seconds = polling_interval_seconds
         self._retry = retry
         self._fb = fb
@@ -233,17 +249,15 @@ class TaskRunner(ABC, Generic[TParams, TResultModel, TResult]):
 
     async def __call__(self) -> TResult:
         """Submit the task, wait for completion, and return the typed result."""
-        connector = self._context.get_connector()
         org_id = self._context.get_org_id()
 
         job = await JobClient.submit(
-            connector=connector,
+            connector=self._connector,
             org_id=org_id,
             topic=self.topic,
             task=self.task,
             parameters=self._params.model_dump(mode="json", by_alias=True, exclude_none=True),
             result_type=self.result_model_type,
-            preview=self._preview,
         )
 
         result = await job.wait_for_results(
@@ -281,6 +295,7 @@ async def run_tasks(
     parameters: list[TParams],
     *,
     fb: IFeedback = NoFeedback,
+    preview_flags: Sequence[str] = (),
     preview: bool = False,
 ) -> list[TResult]:
     """Run multiple tasks concurrently, dispatching based on parameter types.
@@ -292,8 +307,11 @@ async def run_tasks(
         context: The context providing connector and org_id.
         parameters: List of parameter objects (can be mixed types).
         fb: Feedback interface for progress updates.
-        preview: If True, sets the ``API-Preview: opt-in`` header on requests.
-            Required for tasks that are still in preview. Defaults to False.
+        preview_flags: Named API preview features to enable for every task, such as
+            ``"geostatistics-preview"`` for tasks that are still in preview.
+        preview: Deprecated; use ``preview_flags`` instead. Set to True to send the legacy
+            ``API-Preview: opt-in`` header, which enables every preview feature and emits a
+            :class:`DeprecationWarning`. Defaults to False.
 
     Returns:
         List of results in the same order as the input parameters.
@@ -306,7 +324,7 @@ async def run_tasks(
         >>> results = await run_tasks(manager, [
         ...     KrigingParameters(...),
         ...     SimulationParameters(...),  # future task type
-        ... ], preview=True)
+        ... ])
     """
     if len(parameters) == 0:
         return []
@@ -336,7 +354,7 @@ async def run_tasks(
     # Wrap each sub-feedback to suppress per-job messages and show completion count
     tracked_fbs = [_CompletionTrackingFeedback(sub_fb, _on_task_complete) for sub_fb in per_task_fb]
     tasks = [
-        runner_cls(context, params, preview=preview, fb=task_fb)
+        runner_cls(context, params, preview_flags=preview_flags, preview=preview, fb=task_fb)
         for runner_cls, params, task_fb in zip(runner_classes, parameters, tracked_fbs, strict=True)
     ]
 

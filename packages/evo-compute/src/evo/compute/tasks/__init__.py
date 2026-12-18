@@ -17,20 +17,25 @@ dispatched based on their parameter types using a registry system.
 Example::
 
     >>> from evo.compute.tasks import run, SearchNeighborhood, Target
+    >>> from evo.compute.tasks.geostatistics.break_ties import BreakTiesParameters
     >>> from evo.compute.tasks.geostatistics.kriging import KrigingParameters
     >>>
-    >>> # Run a single task (preview=True required for preview APIs like kriging)
-    >>> result = await run(manager, KrigingParameters(...), preview=True)
+    >>> # Run a single task
+    >>> result = await run(manager, KrigingParameters(...))
+    >>>
+    >>> # Tasks that are still in preview need their API preview flag
+    >>> result = await run(manager, BreakTiesParameters(...), preview_flags=["geostatistics-preview"])
     >>>
     >>> # Run multiple tasks (same or different types)
     >>> results = await run(manager, [
     ...     KrigingParameters(...),
     ...     KrigingParameters(...),
-    ... ], preview=True)
+    ... ])
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import overload
 
 from evo.common import IContext
@@ -90,6 +95,7 @@ async def run(
     context: IContext,
     parameters: TParams,
     *,
+    preview_flags: Sequence[str] = ...,
     preview: bool = ...,
     fb: IFeedback | None = ...,
 ) -> TResult: ...
@@ -100,6 +106,7 @@ async def run(
     context: IContext,
     parameters: list[TParams],
     *,
+    preview_flags: Sequence[str] = ...,
     preview: bool = ...,
     fb: IFeedback | None = ...,
 ) -> TaskResultList[TResult]: ...
@@ -109,6 +116,7 @@ async def run(
     context: IContext,
     parameters: TParams | list[TParams],
     *,
+    preview_flags: Sequence[str] = (),
     preview: bool = False,
     fb: IFeedback | None = None,
 ) -> TResult | TaskResultList[TResult]:
@@ -121,9 +129,11 @@ async def run(
     Args:
         context: The context providing connector and org_id
         parameters: A single parameter object or list of parameters (can be mixed types)
-        preview: If True, sets the ``API-Preview: opt-in`` header on requests.
-            Required for tasks that are still in preview (e.g. kriging).
-            Defaults to False.
+        preview_flags: Named API preview features to enable for every task, such as
+            ``"geostatistics-preview"`` for tasks that are still in preview.
+        preview: Deprecated; use ``preview_flags`` instead. Set to True to send the legacy
+            ``API-Preview: opt-in`` header, which enables every preview feature and emits a
+            :class:`DeprecationWarning`. Defaults to False.
         fb: Feedback interface for progress updates. If not provided, a default
             feedback is created via the registered feedback factory (see
             :func:`~evo.common.utils.set_feedback_factory`). Pass
@@ -146,14 +156,14 @@ async def run(
         ...         max_samples=20,
         ...     ),
         ... )
-        >>> result = await run(manager, params, preview=True)
+        >>> result = await run(manager, params)
 
     Example (multiple tasks)::
 
         >>> results = await run(manager, [
         ...     KrigingParameters(...),
         ...     KrigingParameters(...),
-        ... ], preview=True)
+        ... ])
         >>> results[0]  # Access first result
     """
 
@@ -168,7 +178,7 @@ async def run(
     actual_fb = fb if fb is not None else create_default_feedback("Tasks")
 
     # Delegate to the common run_tasks implementation
-    results = await run_tasks(context, param_list, fb=actual_fb, preview=preview)
+    results = await run_tasks(context, param_list, fb=actual_fb, preview_flags=preview_flags, preview=preview)
 
     # Return single result or wrapped results
     if is_single:

@@ -29,7 +29,7 @@ Example::
     ...         max_samples=20,
     ...     ),
     ... )
-    >>> result = await run(manager, params, preview=True)
+    >>> result = await run(manager, params)
 """
 
 from __future__ import annotations
@@ -604,7 +604,7 @@ class KrigingResult:
 
         Example::
 
-            >>> result = await run(manager, params, preview=True)
+            >>> result = await run(manager, params)
             >>> result.diagnostics["kriging_variance"].name
             'KV'
         """
@@ -704,7 +704,7 @@ class KrigingRunner(
 
     Automatically registered — used by ``run()`` for dispatch, or directly::
 
-        result = await KrigingRunner(context, params, preview=True)
+        result = await KrigingRunner(context, params)
     """
 
     async def _get_result(self, raw_result: KrigingResultModel) -> KrigingResult:

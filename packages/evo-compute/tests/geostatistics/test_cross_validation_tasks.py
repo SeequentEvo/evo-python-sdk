@@ -694,15 +694,16 @@ class TestCrossValidationRunner(unittest.IsolatedAsyncioTestCase):
         with patch(
             "evo.compute.tasks.common.runner.JobClient.submit", new_callable=AsyncMock, return_value=job
         ) as submit:
-            result = await run(context, params, preview=True)
+            result = await run(context, params, preview_flags=["geostatistics-preview"])
 
+        connector = context.get_connector.return_value
+        connector.with_preview_flags.assert_called_once_with(["geostatistics-preview"], preview=False)
         submit.assert_awaited_once_with(
-            connector=context.get_connector.return_value,
+            connector=connector.with_preview_flags.return_value,
             org_id=context.get_org_id.return_value,
             topic="geostatistics",
             task="cross-validation",
             parameters=_dump(params),
             result_type=CrossValidationResultModel,
-            preview=True,
         )
         self.assertIsInstance(result, CrossValidationResult)

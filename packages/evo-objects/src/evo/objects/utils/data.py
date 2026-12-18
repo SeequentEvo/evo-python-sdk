@@ -99,7 +99,9 @@ class ObjectDataClient:
         :param environment: The environment to upload and download data from.
         :param connector: The API connector to use for uploading and downloading data.
         :param cache: The cache to use for storing data locally.
-        :param preview_flags: Flags for Object API requests, not direct storage transfers.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each Object API request includes the flags as a comma-separated list in the ``API-Preview`` header.
+            Direct storage transfers do not include these flags.
         """
         self._environment = environment
         self._connector = connector.with_preview_flags(preview_flags)

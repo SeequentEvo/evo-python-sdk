@@ -25,7 +25,8 @@ class TestListBlockModels(TestWithConnector, TestWithStorage):
         TestWithStorage.setUp(self)
         self.environment = Environment(hub_url=BASE_URL, org_id=ORG.id, workspace_id=WORKSPACE_ID)
         self.client = BlockModelAPIClient(connector=self.connector, environment=self.environment)
-        self.preview_client = BlockModelAPIClient(connector=self.connector, environment=self.environment, preview=True)
+        with self.assertWarnsRegex(DeprecationWarning, "preview_flags"):
+            self.preview_client = BlockModelAPIClient(self.environment, self.connector, preview=True)
 
     def make_bm(self, name: str):
         return {
@@ -208,13 +209,15 @@ class TestListBlockModels(TestWithConnector, TestWithStorage):
         self.assertEqual(len(result), 1)
         self.assertIs(captured_units[0].unit_type, EndpointUnitType.UNKNOWN)
 
-    async def test_named_flags_compose_with_positional_preview(self) -> None:
+    async def test_positional_preview_sends_only_opt_in_with_deprecation_warning(self) -> None:
         context = StaticContext.from_environment(self.environment, self.connector)
-        client = BlockModelAPIClient.from_context(context, True, preview_flags=["tags", "opt-in"])
+        with self.assertWarnsRegex(DeprecationWarning, "opt-in") as caught:
+            client = BlockModelAPIClient.from_context(context, True, preview_flags=["tags"])
+        self.assertEqual(__file__, caught.filename)
         page = {"count": 0, "limit": 100, "offset": 0, "results": [], "total": 0, "referenced_units": []}
         with self.transport.set_http_response(200, json.dumps(page)):
             await client.list_versions(uuid4())
-        self.assertEqual("opt-in, tags", self.transport.request.call_args.kwargs["headers"]["API-Preview"])
+        self.assertEqual("opt-in", self.transport.request.call_args.kwargs["headers"]["API-Preview"])
 
     async def test_list_versions_with_preview_sends_header(self) -> None:
         bm_id = uuid.uuid4()

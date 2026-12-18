@@ -483,7 +483,9 @@ class TestReportVolumeFilter(TestWithConnector, TestWithStorage):
         self.assertNotIn("API-Preview", headers)
 
     async def test_create_with_volume_filter(self) -> None:
-        report = await self._create(VolumeFilter(mesh_id=MESH_UUID), preview=True)
+        with self.assertWarnsRegex(DeprecationWarning, "preview_flags") as caught:
+            report = await self._create(VolumeFilter(mesh_id=MESH_UUID), preview=True)
+        self.assertEqual(__file__, caught.filename)
         headers, body = self._last_request()
         self.assertEqual(headers["API-Preview"], "opt-in")
         self.assertEqual(body["volume_filter_options"]["volume_filter"]["mesh"]["geoscience_object_id"], str(MESH_UUID))
@@ -501,7 +503,10 @@ class TestReportVolumeFilter(TestWithConnector, TestWithStorage):
         return Report(self.context, BM_UUID, spec, preview=True)
 
     async def _update(self, report: Report, response: dict, method: str = "update", **kwargs) -> dict:
-        with self.transport.set_http_response(200, json.dumps(response)):
+        with (
+            self.transport.set_http_response(200, json.dumps(response)),
+            self.assertWarnsRegex(DeprecationWarning, "preview_flags"),
+        ):
             await getattr(report, method)(**kwargs)
         headers, body = self._last_request()
         self.assertEqual(headers["API-Preview"], "opt-in")

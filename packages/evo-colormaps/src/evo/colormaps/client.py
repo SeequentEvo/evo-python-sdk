@@ -77,7 +77,8 @@ class ColormapAPIClient(BaseAPIClient):
         """
         :param environment: The environment object
         :param connector: The connector object.
-        :param preview_flags: One flag or a sequence of flags for every Colormap API request.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each Colormap API request includes the flags as a comma-separated list in the ``API-Preview`` header.
         """
         super().__init__(environment, connector, preview_flags=preview_flags)
         self._colourmaps_api = ColormapsApi(connector=self._connector)

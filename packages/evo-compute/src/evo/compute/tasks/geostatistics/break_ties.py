@@ -28,7 +28,7 @@ Example::
     ...         max_samples=20,
     ...     ),
     ... )
-    >>> result = await run(manager, params)
+    >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
 """
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ class BreakTiesParameters(BaseModel):
         ...         max_samples=20,
         ...     ),
         ... )
-        >>> result = await run(manager, params)
+        >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
     """
 
     source: AnySourceAttribute
@@ -166,7 +166,7 @@ class BreakTiesResult:
 
         Example::
 
-            >>> result = await run(manager, params)
+            >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
             >>> target = await result.get_target_object()
         """
         return await object_from_reference(self._context, self._target.reference)
@@ -182,7 +182,7 @@ class BreakTiesResult:
 
         Example::
 
-            >>> result = await run(manager, params)
+            >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
             >>> df = await result.to_dataframe()
             >>> df.head()
         """
@@ -221,7 +221,7 @@ class BreakTiesRunner(
 
     Automatically registered — used by ``run()`` for dispatch, or directly::
 
-        result = await BreakTiesRunner(context, params)
+        result = await BreakTiesRunner(context, params, preview_flags=["geostatistics-preview"])
     """
 
     async def _get_result(self, raw_result: BreakTiesResultModel) -> BreakTiesResult:

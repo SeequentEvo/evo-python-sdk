@@ -228,7 +228,7 @@
 <p>Returns:
     The typed geoscience object (e.g., PointSet, Regular3DGrid)</p>
 <p>Example::</p>
-<pre><code>&gt;&gt;&gt; result = await run(manager, params)
+<pre><code>&gt;&gt;&gt; result = await run(manager, params, preview_flags=["geostatistics-preview"])
 &gt;&gt;&gt; target = await result.get_target_object()
 </code></pre>
 
@@ -256,7 +256,7 @@
 <p>Returns:
     A pandas DataFrame containing the tie-broken attribute values.</p>
 <p>Example::</p>
-<pre><code>&gt;&gt;&gt; result = await run(manager, params)
+<pre><code>&gt;&gt;&gt; result = await run(manager, params, preview_flags=["geostatistics-preview"])
 &gt;&gt;&gt; df = await result.to_dataframe()
 &gt;&gt;&gt; df.head()
 </code></pre>

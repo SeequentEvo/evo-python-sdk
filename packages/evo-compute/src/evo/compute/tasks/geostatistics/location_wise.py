@@ -39,7 +39,7 @@ Example::
     ...     quantiles=[0.1, 0.5, 0.9],
     ...     probability_above_cutoff=ProbabilityAboveCutoff(cutoffs=[0.5, 1.0]),
     ... )
-    >>> result = await run(manager, params)
+    >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
 """
 
 from __future__ import annotations
@@ -285,7 +285,7 @@ class LocationWiseRunner(
 
     Automatically registered — used by ``run()`` for dispatch, or directly::
 
-        result = await LocationWiseRunner(context, params)
+        result = await LocationWiseRunner(context, params, preview_flags=["geostatistics-preview"])
     """
 
     async def _get_result(self, raw_result: LocationWiseResultModel) -> LocationWiseResult:

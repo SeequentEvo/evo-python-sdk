@@ -238,8 +238,10 @@ class BlockModelAPIClient(BaseAPIClient):
         :param environment: The environment object.
         :param connector: The connector object.
         :param cache: The cache to use for storing temporary files.
-        :param preview: Include the ``opt-in`` flag in addition to any named flags.
-        :param preview_flags: One flag or a sequence of flags for every Block Model API request.
+        :param preview: Deprecated; pass named ``preview_flags`` instead. Set to ``True`` to send only the legacy
+            ``opt-in`` flag, which requests all preview features available on each endpoint. Named flags are ignored.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each Block Model API request includes the flags as a comma-separated list in the ``API-Preview`` header.
         """
         connector = connector.with_preview_flags(preview_flags, preview=preview)
         super().__init__(environment, connector)
@@ -260,8 +262,10 @@ class BlockModelAPIClient(BaseAPIClient):
         The context must have a hub_url, org_id, and workspace_id set.
 
         :param context: The context to create the client from.
-        :param preview: Include the ``opt-in`` flag in addition to any named flags.
-        :param preview_flags: One flag or a sequence of flags for every Block Model API request.
+        :param preview: Deprecated; pass named ``preview_flags`` instead. Set to ``True`` to send only the legacy
+            ``opt-in`` flag, which requests all preview features available on each endpoint. Named flags are ignored.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each Block Model API request includes the flags as a comma-separated list in the ``API-Preview`` header.
         :return: A BlockModelAPIClient instance.
         """
         options = {} if preview_flags is None else {"preview_flags": preview_flags}

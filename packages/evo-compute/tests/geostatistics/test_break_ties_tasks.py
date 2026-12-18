@@ -355,7 +355,9 @@ class TestBreakTiesRunnerAsync(IsolatedAsyncioTestCase):
             await BreakTiesRunner(context, params, preview=True)
 
         _, kwargs = mock_submit.call_args
-        self.assertTrue(kwargs.get("preview", False))
+        connector = context.get_connector.return_value
+        connector.with_preview_flags.assert_called_once_with((), preview=True)
+        self.assertIs(kwargs["connector"], connector.with_preview_flags.return_value)
 
     async def test_runner_preview_defaults_false(self):
         context = self._make_context()
@@ -373,4 +375,6 @@ class TestBreakTiesRunnerAsync(IsolatedAsyncioTestCase):
             await BreakTiesRunner(context, params)
 
         _, kwargs = mock_submit.call_args
-        self.assertFalse(kwargs.get("preview", True))
+        connector = context.get_connector.return_value
+        connector.with_preview_flags.assert_called_once_with((), preview=False)
+        self.assertIs(kwargs["connector"], connector.with_preview_flags.return_value)

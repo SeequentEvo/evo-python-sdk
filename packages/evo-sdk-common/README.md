@@ -84,9 +84,15 @@ are removed in order. Requests to obtain or renew storage URLs use the client's 
 directly to storage do not.
 
 Client flags replace any `API-Preview` default on the connector. An explicit Workspace `api_preview` argument
-overrides the selection for that request only. `preview=True` on `BlockModelAPIClient` or `JobClient` still
-enables `opt-in` and can be combined with named flags. `JobClient.submit` keeps the same selection for the
-returned job.
+overrides the selection for that request only. `JobClient.submit` keeps the same selection for the returned job.
+
+The legacy `opt-in` flag requests every preview feature on an endpoint, including features added later.
+Passing `preview=True` to any SDK client or helper, or including `opt-in` in any client's `preview_flags`,
+emits a `DeprecationWarning`. The client sends only `opt-in`, ignoring any named flags.
+Use named `preview_flags` instead.
+
+`evo.compute.tasks.run` also accepts `preview_flags`, for example `preview_flags=["geostatistics-preview"]` for
+geostatistics tasks that are still in preview.
 
 ## Contributing
 

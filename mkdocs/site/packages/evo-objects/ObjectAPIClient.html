@@ -196,8 +196,10 @@
             </td>
             <td>
               <div class="doc-md-description">
-                <p>One flag or a sequence of flags for every Object API request, including reads
-and writes. No flags are added by default. Direct storage transfers are unaffected.</p>
+                <p>Pass one flag name or a sequence of names to opt in to specific preview features.
+The client sends the flags as a comma-separated list in the <code>API-Preview</code> header on all Object API
+requests, including reads and writes. By default, the client adds no flags. Direct storage transfers
+are unaffected.</p>
               </div>
             </td>
             <td>
@@ -269,7 +271,8 @@ and writes. No flags are added by default. Direct storage transfers are unaffect
             </td>
             <td>
               <div class="doc-md-description">
-                <p>One flag or a sequence of flags for every Object API request.</p>
+                <p>Pass one flag name or a sequence of names to opt in to specific preview features.
+Each Object API request includes the flags as a comma-separated list in the <code>API-Preview</code> header.</p>
               </div>
             </td>
             <td>
