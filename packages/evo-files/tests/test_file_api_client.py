@@ -37,6 +37,22 @@ class TestFileApiClient(TestWithConnector):
         )
         self.assertIsInstance(client, FileAPIClient)
 
+    def test_explicit_opt_in_warns_at_the_client_call(self) -> None:
+        with self.assertWarnsRegex(DeprecationWarning, "preview_flags") as caught:
+            FileAPIClient(self.environment, self.connector, preview_flags="opt-in")
+        self.assertEqual(__file__, caught.filename)
+
+    async def test_list_files_with_preview(self) -> None:
+        context = StaticContext.from_environment(self.environment, self.connector)
+        client = FileAPIClient.from_context(context, preview_flags="files-preview")
+        with self.transport.set_http_response(200, json.dumps(load_test_data("list_files_empty.json"))):
+            await client.list_files()
+        self.assert_request_made(
+            RequestMethod.GET,
+            f"{self.base_path}/files?limit=5000&offset=0&deleted=False",
+            headers={"Accept": "application/json", "API-Preview": "files-preview"},
+        )
+
     async def test_check_service_health(self) -> None:
         """Test service health check implementation"""
         with mock.patch("evo.files.client.get_service_health", spec_set=True) as mock_get_service_health:

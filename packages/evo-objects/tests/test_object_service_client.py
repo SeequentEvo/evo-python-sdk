@@ -62,6 +62,120 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         )
         self.assertIsInstance(client, ObjectAPIClient)
 
+    def test_from_context_preserves_legacy_constructor(self) -> None:
+        class LegacyClient(ObjectAPIClient):
+            def __init__(self, environment, connector, cache=None):
+                super().__init__(environment, connector, cache)
+
+        context = StaticContext.from_environment(self.environment, self.connector)
+        self.assertIsInstance(LegacyClient.from_context(context), LegacyClient)
+
+    async def test_shared_connector_keeps_client_previews_separate_on_reads_and_writes(self) -> None:
+        context = StaticContext.from_environment(self.environment, self.connector)
+        first = ObjectAPIClient.from_context(context, preview_flags=["first", "second", "first"])
+        other = ObjectAPIClient(self.environment, self.connector, preview_flags="other")
+        response = load_test_data("get_object.json")
+        clients = (first, other, self.object_client)
+        with self.transport.set_http_response(200, EMPTY_CONTENT):
+            for client in clients:
+                await client.list_objects()
+        with self.transport.set_http_response(201, json.dumps(response)):
+            for client in reversed(clients):
+                await client.update_geoscience_object(response["object"])
+        self.assertEqual(
+            ["first, second", "other", None, None, "other", "first, second"],
+            [call.kwargs["headers"].get("API-Preview") for call in self.transport.request.await_args_list],
+        )
+
+    async def test_preview_create_and_move_by_document(self) -> None:
+        client = ObjectAPIClient(self.environment, self.connector, preview_flags="example")
+        response = load_test_data("get_object.json")
+        document = response["object"].copy()
+        document.pop("uuid")
+        with self.transport.set_http_response(201, json.dumps(response)):
+            await client.create_geoscience_object("A/m.json", document)
+            await client.move_geoscience_object("B/m.json", document)
+        self.assertEqual(
+            ["example", "example"],
+            [call.kwargs["headers"].get("API-Preview") for call in self.transport.request.await_args_list],
+        )
+
+    async def test_preview_includes_move_followup_restore_and_metadata(self) -> None:
+        client = ObjectAPIClient(self.environment, self.connector, preview_flags="example")
+        object_id = UUID(int=2)
+        self.transport.request.side_effect = [
+            MockResponse(status_code=204),
+            MockResponse(status_code=200, content=json.dumps(load_test_data("get_object.json"))),
+            MockResponse(status_code=204),
+            MockResponse(status_code=204),
+            MockResponse(status_code=200, content=json.dumps(load_test_data("list_stages.json"))),
+        ]
+        await client.move_geoscience_object_by_id(object_id, name="m.json")
+        await client.restore_geoscience_object(object_id)
+        await client.set_stage(object_id, 1, UUID(int=1))
+        await client.list_stages()
+        self.transport.assert_n_requests_made(5)
+        for call in self.transport.request.await_args_list:
+            self.assertEqual("example", call.kwargs["headers"]["API-Preview"])
+
+    @parameterized.expand([("by_id", True), ("by_path", False)])
+    async def test_preview_download_and_successive_checked_updates(self, _label: str, by_id: bool) -> None:
+        client = ObjectAPIClient(self.environment, self.connector, preview_flags="example")
+        response = load_test_data("get_object.json")
+        object_id = UUID(response["object_id"])
+        with self.transport.set_http_response(200, json.dumps(response)):
+            downloaded = (
+                await client.download_object_by_id(object_id)
+                if by_id
+                else await client.download_object_by_path("A/m.json")
+            )
+        self.assert_request_made(
+            RequestMethod.GET,
+            f"{self.base_path}/objects/{object_id if by_id else 'path/A/m.json'}",
+            headers={"Accept": "application/json", "Accept-Encoding": "gzip", "API-Preview": "example"},
+        )
+        for version in ("2", "3"):
+            previous = response["version_id"]
+            response["version_id"] = version
+            with self.transport.set_http_response(201, json.dumps(response)):
+                downloaded = await downloaded.update(response["object"])
+            self.assert_request_made(
+                RequestMethod.POST,
+                f"{self.base_path}/objects/{object_id}",
+                headers={
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                    "API-Preview": "example",
+                    "If-Match": previous,
+                },
+                body=response["object"],
+            )
+            self.assertIs(downloaded.get_connector(), self.connector)
+
+    async def test_preview_survives_typed_refresh(self) -> None:
+        from evo.objects.typed import PointSet
+
+        response = load_test_data("get_object.json")
+        client = ObjectAPIClient(self.environment, self.connector, self.cache, preview_flags="typed")
+        with self.transport.set_http_response(200, json.dumps(response)):
+            points = PointSet(await client.download_object_by_id(UUID(response["object_id"])))
+            refreshed = await points.refresh()
+        with self.transport.set_http_response(201, json.dumps(response)):
+            await refreshed.update()
+        self.assertEqual(
+            ["typed"] * 3,
+            [call.kwargs["headers"].get("API-Preview") for call in self.transport.request.await_args_list],
+        )
+
+    async def test_download_factories_validate_before_request(self) -> None:
+        reference = ObjectReference.new(environment=self.environment, object_id=UUID(int=2))
+        context = StaticContext.from_environment(self.environment, self.connector)
+        with self.assertRaises(ValueError):
+            await DownloadedObject.from_context(context, reference, preview_flags="bad flag")
+        with self.assertRaises(ValueError):
+            await DownloadedObject.from_reference(self.connector, reference, preview_flags=["bad,flag"])
+        self.transport.assert_no_requests()
+
     @property
     def instance_base_path(self) -> str:
         return f"geoscience-object/orgs/{self.environment.org_id}"
@@ -519,7 +633,8 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
             headers={"Authorization": "Bearer <not-a-real-token>", "Accept": "application/json"},
         )
 
-    async def test_prepare_data_upload(self) -> None:
+    @parameterized.expand([("default", ()), ("preview", ("example",))])
+    async def test_prepare_data_upload(self, _label: str, flags: tuple[str, ...]) -> None:
         """Test preparing a single data upload."""
         put_data_response = load_test_data("put_data.json")
         expected_name = put_data_response[0]["name"]
@@ -528,7 +643,8 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
             content=json.dumps(put_data_response),
             headers={"Content-Type": "application/json"},
         ):
-            (upload,) = [upload async for upload in self.object_client.prepare_data_upload([expected_name])]
+            client = ObjectAPIClient(self.environment, self.connector, preview_flags=flags)
+            (upload,) = [upload async for upload in client.prepare_data_upload([expected_name])]
 
         self.assertIsInstance(upload, ObjectDataUpload)
         self.assertEqual(expected_name, upload.name)
@@ -536,7 +652,8 @@ class TestObjectAPIClient(TestWithConnector, TestWithStorage):
         self.assert_request_made(
             method=RequestMethod.PUT,
             path=f"{self.base_path}/data",
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            headers={"Content-Type": "application/json", "Accept": "application/json"}
+            | ({"API-Preview": "example"} if flags else {}),
             body=[{"name": expected_name}],
         )
 

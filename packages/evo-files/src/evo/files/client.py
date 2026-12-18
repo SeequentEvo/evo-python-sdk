@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import PurePosixPath
 from uuid import UUID
 
@@ -67,13 +68,15 @@ def _versions_from_listed_versions(models: list[FileVersionResponse]) -> list[Fi
 
 
 class FileAPIClient(BaseAPIClient):
-    def __init__(self, environment: Environment, connector: APIConnector) -> None:
+    def __init__(self, environment: Environment, connector: APIConnector, *, preview_flags: Sequence[str] = ()) -> None:
         """
         :param environment: The environment object
         :param connector: The connector object.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each File API request includes the flags as a comma-separated list in the ``API-Preview`` header.
         """
-        super().__init__(environment, connector)
-        self._api = FileV2Api(connector=connector)
+        super().__init__(environment, connector, preview_flags=preview_flags)
+        self._api = FileV2Api(connector=self._connector)
 
     async def get_service_health(self, check_type: HealthCheckType = HealthCheckType.FULL) -> ServiceHealth:
         """Get the health of the file service.

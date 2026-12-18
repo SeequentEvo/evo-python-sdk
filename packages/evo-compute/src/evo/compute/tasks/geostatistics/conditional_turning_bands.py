@@ -139,10 +139,16 @@ class ConditionalTurningBandsParameters(TaskParameters):
     """Reference to the target 3-D grid or masked grid to simulate onto."""
 
     filter: Filter | None = None
-    """Optional filter restricting simulation to a subset of target-grid locations."""
+    """Optional filter restricting simulation to a subset of target-grid locations.
+
+    Requires ``preview_flags=["rfc-185-filters"]``.
+    """
 
     source_filter: Filter | None = None
-    """Optional filter restricting conditioning to a subset of the source data."""
+    """Optional filter restricting conditioning to a subset of the source data.
+
+    Requires ``preview_flags=["rfc-185-filters"]``.
+    """
 
     neighborhood: SimpleSearchNeighborhood
     """Search neighbourhood used both for simulation and for the conditioning kriging step."""

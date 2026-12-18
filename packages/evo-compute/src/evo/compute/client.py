@@ -15,7 +15,7 @@ import asyncio
 import copy
 import json
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any, Generic, TypeVar
 from uuid import UUID
@@ -85,6 +85,8 @@ class JobClient(Generic[T_Result]):
         job_id: UUID,
         result_type: type[T_Result] = dict,
         preview: bool = False,
+        *,
+        preview_flags: Sequence[str] = (),
     ) -> None:
         """
         :param connector: The API connector to use.
@@ -93,9 +95,12 @@ class JobClient(Generic[T_Result]):
         :param task: The task to be executed.
         :param job_id: The job ID.
         :param result_type: The type to validate the result against.
-        :param preview: Whether to use preview mode and include necessary header information.
+        :param preview: Deprecated; pass named ``preview_flags`` instead. Set to ``True`` to send only the legacy
+            ``opt-in`` flag, which requests all preview features available on each endpoint. Named flags are ignored.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each job request includes the flags as a comma-separated list in the ``API-Preview`` header.
         """
-        self._connector = connector
+        self._connector = connector.with_preview_flags(preview_flags, preview=preview)
         self._org_id = org_id
         self._topic = topic
         self._task = task
@@ -104,7 +109,6 @@ class JobClient(Generic[T_Result]):
         self._type_adapter = TypeAdapter(result_type)
         self._mutex = asyncio.Lock()
         self._results: T_Result | JobError | None = None
-        self._preview = preview
 
     @property
     def id(self) -> UUID:
@@ -129,16 +133,14 @@ class JobClient(Generic[T_Result]):
     def __repr__(self) -> str:
         return self.url
 
-    def _get_headers(self) -> dict[str, str]:
-        """Get the headers dictionary for API requests.
-
-        :return: Headers dictionary with preview header if enabled.
-        """
-        return {"API-Preview": "opt-in"} if self._preview else {}
-
     @staticmethod
     def from_url(
-        connector: APIConnector, url: str, result_type: type[T_Result] = dict, preview: bool = False
+        connector: APIConnector,
+        url: str,
+        result_type: type[T_Result] = dict,
+        preview: bool = False,
+        *,
+        preview_flags: Sequence[str] = (),
     ) -> JobClient[T_Result]:
         """Create a job client from a status URL.
 
@@ -147,7 +149,10 @@ class JobClient(Generic[T_Result]):
         :param connector: The API connector to use.
         :param url: The status URL of a submitted job.
         :param result_type: The type to validate the result against.
-        :param preview: Whether to use preview mode and include necessary header information.
+        :param preview: Deprecated; pass named ``preview_flags`` instead. Set to ``True`` to send only the legacy
+            ``opt-in`` flag, which requests all preview features available on each endpoint. Named flags are ignored.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each job request includes the flags as a comma-separated list in the ``API-Preview`` header.
 
         :return: A client for managing the referenced job.
         """
@@ -163,7 +168,9 @@ class JobClient(Generic[T_Result]):
                     except ValueError:
                         raise ValueError(f"Invalid {key.removesuffix('_id')} ID in URL: {url}") from None
 
-        return JobClient(connector=connector, **path_params, result_type=result_type, preview=preview)
+        return JobClient(
+            connector=connector, **path_params, result_type=result_type, preview=preview, preview_flags=preview_flags
+        )
 
     @staticmethod
     async def submit(
@@ -174,6 +181,8 @@ class JobClient(Generic[T_Result]):
         parameters: Mapping[str, Any],
         result_type: type[T_Result] = dict,
         preview: bool = False,
+        *,
+        preview_flags: Sequence[str] = (),
     ) -> JobClient[T_Result]:
         """Trigger an asynchronous task within a specific topic with the given parameters.
 
@@ -182,20 +191,24 @@ class JobClient(Generic[T_Result]):
         :param task: The task to be executed.
         :param parameters: The parameters for the task.
         :param result_type: The type to validate the result against.
-        :param preview: Whether to use preview mode and include necessary header information.
+        :param preview: Deprecated; pass named ``preview_flags`` instead. Set to ``True`` to send only the legacy
+            ``opt-in`` flag, which requests all preview features available on each endpoint. Named flags are ignored.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            The submission and all subsequent job requests include the flags as a comma-separated list in the
+            ``API-Preview`` header.
 
         :return: The job that was created.
 
         :raises UnknownResponseError: If the Location header is missing or invalid.
         """
 
+        connector = connector.with_preview_flags(preview_flags, preview=preview)
         async with connector:
             response = await TasksApi(connector).execute_task(
                 org_id=str(org_id),
                 topic=topic,
                 task=task,
                 execute_task_request={"parameters": dict(parameters)},
-                additional_headers={"API-Preview": "opt-in"} if preview else {},
             )
 
         # Location header is the status endpoint of the created job.
@@ -203,7 +216,7 @@ class JobClient(Generic[T_Result]):
         try:
             job_url = response.headers["Location"]
             job_url = connector.base_url + job_url.removeprefix(connector.base_url).removeprefix("/")
-            return JobClient.from_url(connector, job_url, result_type, preview=preview)
+            return JobClient.from_url(connector, job_url, result_type)
         except (KeyError, ValueError):
             raise UnknownResponseError(
                 status=response.status, reason=response.reason, content=None, headers=response.headers
@@ -223,7 +236,6 @@ class JobClient(Generic[T_Result]):
                     topic=self._topic,
                     task=self._task,
                     job_id=self._job_id,
-                    additional_headers=self._get_headers(),
                 )
             except EvoAPIException as error:
                 if error.status in TRANSIENT_HTTP_STATUSES:
@@ -265,7 +277,6 @@ class JobClient(Generic[T_Result]):
                         topic=self._topic,
                         task=self._task,
                         job_id=self._job_id,
-                        additional_headers=self._get_headers(),
                     )
 
                 with _validating_pydantic_model(response):
@@ -319,7 +330,6 @@ class JobClient(Generic[T_Result]):
                 topic=self._topic,
                 task=self._task,
                 job_id=self._job_id,
-                additional_headers=self._get_headers(),
             )
 
     async def wait_for_results(

@@ -11,18 +11,24 @@
 
 """Tests for the compute tasks module imports and basic functionality."""
 
+import contextlib
 import inspect
 import unittest
+import warnings
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
+from evo.common import StaticContext
+from evo.common.test_tools import ORG, TestWithConnector
 from evo.objects.exceptions import SchemaIDFormatError
 from pydantic import ValidationError
 
 from evo.compute.tasks import SearchNeighborhood, SimpleSearchNeighborhood, run
 from evo.compute.tasks.common import Ellipsoid, EllipsoidRanges, Rotation
 from evo.compute.tasks.common.results import TaskAttribute, TaskResultList, TaskTarget
-from evo.compute.tasks.common.runner import TaskRegistry, run_tasks
+from evo.compute.tasks.common.runner import TaskRegistry, TaskRunner, run_tasks
 from evo.compute.tasks.common.source_target import _convert_object_reference
+from evo.compute.tasks.geostatistics.break_ties import BreakTiesParameters, BreakTiesRunner
 from evo.compute.tasks.geostatistics.kriging import (
     KrigingMethod,
     KrigingParameters,
@@ -82,19 +88,27 @@ class TestTaskRunnerSubclass(unittest.TestCase):
         self.assertIs(KrigingRunner.result_model_type, KrigingResultModel)
         self.assertIs(KrigingRunner.result_type, KrigingResult)
 
-    def test_runner_accepts_preview_kwarg(self):
-        """TaskRunner.__init__ should accept a 'preview' keyword argument."""
+    def test_runner_scopes_connector_to_the_preview_flags_passed(self):
+        """TaskRunner.__init__ should scope the connector to the preview flags the caller passes."""
         mock_context = MagicMock()
-        mock_params = MagicMock(spec=KrigingParameters)
-        runner = KrigingRunner(mock_context, mock_params, preview=True)
-        self.assertTrue(runner._preview)
+        runner = BreakTiesRunner(
+            mock_context, MagicMock(spec=BreakTiesParameters), preview_flags=["geostatistics-preview"]
+        )
+        connector = mock_context.get_connector.return_value
+        connector.with_preview_flags.assert_called_once_with(["geostatistics-preview"], preview=False)
+        self.assertIs(runner._connector, connector.with_preview_flags.return_value)
 
-    def test_runner_preview_defaults_false(self):
-        """TaskRunner.__init__ preview should default to False."""
+    def test_runner_sends_no_preview_flags_by_default(self):
+        """TaskRunner.__init__ should not add preview flags the caller didn't pass."""
         mock_context = MagicMock()
-        mock_params = MagicMock(spec=KrigingParameters)
-        runner = KrigingRunner(mock_context, mock_params)
-        self.assertFalse(runner._preview)
+        BreakTiesRunner(mock_context, MagicMock(spec=BreakTiesParameters))
+        mock_context.get_connector.return_value.with_preview_flags.assert_called_once_with((), preview=False)
+
+    def test_runner_forwards_deprecated_preview_kwarg(self):
+        """TaskRunner.__init__ should forward the deprecated 'preview' keyword argument to the connector."""
+        mock_context = MagicMock()
+        KrigingRunner(mock_context, MagicMock(spec=KrigingParameters), preview=True)
+        mock_context.get_connector.return_value.with_preview_flags.assert_called_once_with((), preview=True)
 
 
 class TestPreviewFlagSignatures(unittest.TestCase):
@@ -111,6 +125,14 @@ class TestPreviewFlagSignatures(unittest.TestCase):
         sig = inspect.signature(run_tasks)
         self.assertIn("preview", sig.parameters)
         self.assertEqual(sig.parameters["preview"].default, False)
+
+    def test_run_helpers_accept_preview_flags_kwarg(self):
+        """run(), run_tasks() and TaskRunner should accept 'preview_flags' defaulting to no flags."""
+        for func in (run, run_tasks, TaskRunner.__init__):
+            with self.subTest(func=func.__qualname__):
+                parameter = inspect.signature(func).parameters["preview_flags"]
+                self.assertIs(inspect.Parameter.KEYWORD_ONLY, parameter.kind)
+                self.assertEqual((), parameter.default)
 
 
 def _mock_kriging_context():
@@ -139,53 +161,58 @@ def _mock_kriging_job():
     return mock_job
 
 
-class TestPreviewFlagBehavior(unittest.IsolatedAsyncioTestCase):
-    """Tests for the preview flag runtime behavior on KrigingRunner."""
+class TestPreviewFlagBehavior(TestWithConnector):
+    """Tests for the API-Preview header that compute task runners send."""
 
-    async def test_runner_passes_preview_true_to_submit(self):
-        """KrigingRunner should pass preview=True to JobClient.submit."""
-        mock_context, mock_connector = _mock_kriging_context()
-        mock_params = MagicMock(spec=KrigingParameters)
-        mock_params.model_dump.return_value = {"source": {}, "target": {}}
+    def setUp(self) -> None:
+        super().setUp()
+        self.context = StaticContext(connector=self.connector, org_id=ORG.id)
 
-        with patch(
-            "evo.compute.tasks.common.runner.JobClient.submit", new_callable=AsyncMock, return_value=_mock_kriging_job()
-        ) as mock_submit:
-            await KrigingRunner(mock_context, mock_params, preview=True)
+    @contextlib.contextmanager
+    def _mock_job_lifecycle(self):
+        job_url = f"{self.connector.base_url}compute/orgs/{ORG.id}/geostatistics/task/{uuid4()}/status"
+        with (
+            self.transport.set_http_response(303, headers={"Location": job_url}),
+            patch("evo.compute.client.JobClient.wait_for_results", AsyncMock()),
+            patch.object(KrigingRunner, "_get_result", AsyncMock()),
+            patch.object(BreakTiesRunner, "_get_result", AsyncMock()),
+        ):
+            yield
 
-        mock_submit.assert_called_once()
-        _, kwargs = mock_submit.call_args
-        self.assertTrue(kwargs.get("preview", False))
+    def _sent_preview_headers(self) -> list[str | None]:
+        return [call.kwargs["headers"].get("API-Preview") for call in self.transport.request.await_args_list]
 
-    async def test_runner_passes_preview_false_to_submit(self):
-        """KrigingRunner should pass preview=False when preview=False."""
-        mock_context, mock_connector = _mock_kriging_context()
-        mock_params = MagicMock(spec=KrigingParameters)
-        mock_params.model_dump.return_value = {"source": {}, "target": {}}
+    async def test_run_sends_only_the_preview_flags_passed_without_warning(self):
+        with self._mock_job_lifecycle(), warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            await run(self.context, BreakTiesParameters.model_construct())
+            await run(
+                self.context,
+                BreakTiesParameters.model_construct(),
+                preview_flags=["geostatistics-preview", "rfc-185-filters"],
+            )
 
-        with patch(
-            "evo.compute.tasks.common.runner.JobClient.submit", new_callable=AsyncMock, return_value=_mock_kriging_job()
-        ) as mock_submit:
-            await KrigingRunner(mock_context, mock_params, preview=False)
+        self.assertEqual([None, "geostatistics-preview, rfc-185-filters"], self._sent_preview_headers())
 
-        mock_submit.assert_called_once()
-        _, kwargs = mock_submit.call_args
-        self.assertFalse(kwargs.get("preview", True))
+    async def test_run_sends_the_preview_flags_passed_for_every_task(self):
+        with self._mock_job_lifecycle():
+            await run(
+                self.context,
+                [KrigingParameters.model_construct(), BreakTiesParameters.model_construct()],
+                preview_flags=["geostatistics-preview"],
+            )
 
-    async def test_runner_default_preview_is_false(self):
-        """KrigingRunner should default to preview=False when not specified."""
-        mock_context, mock_connector = _mock_kriging_context()
-        mock_params = MagicMock(spec=KrigingParameters)
-        mock_params.model_dump.return_value = {"source": {}, "target": {}}
+        self.assertEqual(["geostatistics-preview"] * 2, self._sent_preview_headers())
 
-        with patch(
-            "evo.compute.tasks.common.runner.JobClient.submit", new_callable=AsyncMock, return_value=_mock_kriging_job()
-        ) as mock_submit:
-            await KrigingRunner(mock_context, mock_params)
+    async def test_run_with_preview_sends_only_opt_in_and_warns_at_the_call_site(self):
+        with (
+            self._mock_job_lifecycle(),
+            self.assertWarnsRegex(DeprecationWarning, "preview_flags") as caught,
+        ):
+            await run(self.context, BreakTiesParameters.model_construct(), preview=True)
 
-        mock_submit.assert_called_once()
-        _, kwargs = mock_submit.call_args
-        self.assertFalse(kwargs.get("preview", True))
+        self.assertEqual(__file__, caught.filename)
+        self.assertEqual(["opt-in"], self._sent_preview_headers())
 
 
 class TestTaskResultSchemaType(unittest.TestCase):
@@ -651,7 +678,7 @@ class TestRunTasksDispatch(unittest.IsolatedAsyncioTestCase):
                 return_value=_mock_kriging_job(),
             ),
         ):
-            results = await run_tasks(mock_context, [mock_params], preview=True)
+            results = await run_tasks(mock_context, [mock_params])
 
         self.assertEqual(len(results), 1)
         self.assertIsInstance(results[0], KrigingResult)
@@ -676,7 +703,7 @@ class TestRunTasksDispatch(unittest.IsolatedAsyncioTestCase):
                 return_value=_mock_kriging_job(),
             ),
         ):
-            results = await run_tasks(mock_context, params_list, preview=True)
+            results = await run_tasks(mock_context, params_list)
 
         self.assertEqual(len(results), 3)
         for result in results:
@@ -719,7 +746,7 @@ class TestRunReturnsTaskResultList(unittest.IsolatedAsyncioTestCase):
                 return_value=_mock_kriging_job(),
             ),
         ):
-            result = await run(mock_context, mock_params, preview=True)
+            result = await run(mock_context, mock_params)
 
         self.assertIsInstance(result, KrigingResult)
         self.assertNotIsInstance(result, TaskResultList)
@@ -744,7 +771,7 @@ class TestRunReturnsTaskResultList(unittest.IsolatedAsyncioTestCase):
                 return_value=_mock_kriging_job(),
             ),
         ):
-            results = await run(mock_context, params_list, preview=True)
+            results = await run(mock_context, params_list)
 
         self.assertIsInstance(results, TaskResultList)
         self.assertEqual(len(results), 3)
@@ -754,7 +781,7 @@ class TestRunReturnsTaskResultList(unittest.IsolatedAsyncioTestCase):
     async def test_run_empty_list_returns_task_result_list(self):
         """run() with an empty list should return an empty TaskResultList."""
         mock_context, _ = _mock_kriging_context()
-        results = await run(mock_context, [], preview=True)
+        results = await run(mock_context, [])
         self.assertIsInstance(results, TaskResultList)
         self.assertEqual(len(results), 0)
 

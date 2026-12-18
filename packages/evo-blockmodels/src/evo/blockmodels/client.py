@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -226,6 +227,8 @@ class BlockModelAPIClient(BaseAPIClient):
         connector: APIConnector,
         cache: ICache | None = None,
         preview: bool = False,
+        *,
+        preview_flags: Sequence[str] = (),
     ) -> None:
         """
         Constructor for the Block Model Service client.
@@ -235,8 +238,12 @@ class BlockModelAPIClient(BaseAPIClient):
         :param environment: The environment object.
         :param connector: The connector object.
         :param cache: The cache to use for storing temporary files.
-        :param preview: Whether to use preview mode and include the ``API-Preview: opt-in`` header.
+        :param preview: Deprecated; pass named ``preview_flags`` instead. Set to ``True`` to send only the legacy
+            ``opt-in`` flag, which requests all preview features available on each endpoint. Named flags are ignored.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each Block Model API request includes the flags as a comma-separated list in the ``API-Preview`` header.
         """
+        connector = connector.with_preview_flags(preview_flags, preview=preview)
         super().__init__(environment, connector)
         self._versions_api = VersionsApi(connector)
         self._jobs_api = JobsApi(connector)
@@ -245,28 +252,30 @@ class BlockModelAPIClient(BaseAPIClient):
         self._metadata_api = MetadataApi(connector)
         self._reports_api = ReportsApi(connector)
         self._cache = cache
-        self._preview = preview
 
     @classmethod
-    def from_context(cls, context: IContext, preview: bool = False) -> BlockModelAPIClient:
+    def from_context(
+        cls, context: IContext, preview: bool = False, *, preview_flags: Sequence[str] | None = None
+    ) -> BlockModelAPIClient:
         """Create a BlockModelAPIClient from the given context.
 
         The context must have a hub_url, org_id, and workspace_id set.
 
         :param context: The context to create the client from.
-        :param preview: Whether to use preview mode and include the ``API-Preview: opt-in`` header.
+        :param preview: Deprecated; pass named ``preview_flags`` instead. Set to ``True`` to send only the legacy
+            ``opt-in`` flag, which requests all preview features available on each endpoint. Named flags are ignored.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each Block Model API request includes the flags as a comma-separated list in the ``API-Preview`` header.
         :return: A BlockModelAPIClient instance.
         """
+        options = {} if preview_flags is None else {"preview_flags": preview_flags}
         return cls(
             environment=context.get_environment(),
             connector=context.get_connector(),
             cache=context.get_cache(),
             preview=preview,
+            **options,
         )
-
-    def _preview_headers(self) -> dict[str, str]:
-        """Return preview opt-in headers for generated endpoint methods."""
-        return {"API-Preview": "opt-in"} if self._preview else {}
 
     async def get_service_health(self, check_type: HealthCheckType = HealthCheckType.FULL) -> ServiceHealth:
         """Get the health of the service.
@@ -351,7 +360,6 @@ class BlockModelAPIClient(BaseAPIClient):
                 workspace_id=str(self._environment.workspace_id),
                 org_id=str(self._environment.org_id),
                 bm_id=str(bm_id),
-                additional_headers=self._preview_headers(),
             )
             if response.job_status == JobStatus.COMPLETE:
                 return response
@@ -428,7 +436,6 @@ class BlockModelAPIClient(BaseAPIClient):
                 size_options=size_options,
                 comment=comment,
             ),
-            additional_headers=self._preview_headers(),
         )
         job_id = _job_id_from_url(create_result.job_url)
         job_status = await self._poll_job_url(create_result.bm_uuid, job_id)
@@ -465,7 +472,6 @@ class BlockModelAPIClient(BaseAPIClient):
             workspace_id=str(self._environment.workspace_id),
             bm_id=str(bm_id),
             job_id=str(job_uuid),
-            additional_headers=self._preview_headers(),
         )
 
         # Poll until the job completes
@@ -500,7 +506,6 @@ class BlockModelAPIClient(BaseAPIClient):
             workspace_id=str(self._environment.workspace_id),
             bm_id=str(bm_id),
             update_data_lite=models.UpdateDataLite(update_data),
-            additional_headers=self._preview_headers(),
         )
 
         job_id = _job_id_from_url(update_response.job_url)
@@ -509,7 +514,6 @@ class BlockModelAPIClient(BaseAPIClient):
             workspace_id=str(self._environment.workspace_id),
             bm_id=str(bm_id),
             job_id=str(job_id),
-            additional_headers=self._preview_headers(),
         )
         job_status = await self._poll_job_url(bm_id, job_id)
         version = extract_payload(job_id, job_status, models.Version)
@@ -525,7 +529,6 @@ class BlockModelAPIClient(BaseAPIClient):
         response = await self._metadata_api.list_block_models(
             workspace_id=str(self._environment.workspace_id),
             org_id=str(self._environment.org_id),
-            additional_headers=self._preview_headers(),
         )
 
         return [self._bm_from_model(m) for m in response.results]
@@ -541,7 +544,6 @@ class BlockModelAPIClient(BaseAPIClient):
             bm_id=str(bm_id),
             workspace_id=str(self._environment.workspace_id),
             org_id=str(self._environment.org_id),
-            additional_headers=self._preview_headers(),
         )
         return self._bm_from_model(response)
 
@@ -575,7 +577,6 @@ class BlockModelAPIClient(BaseAPIClient):
                 offset=offset,
                 limit=page_limit,
                 deleted=deleted,
-                additional_headers=self._preview_headers(),
             )
 
             # Convert and append
@@ -617,7 +618,6 @@ class BlockModelAPIClient(BaseAPIClient):
             workspace_id=str(self._environment.workspace_id),
             org_id=str(self._environment.org_id),
             bm_id=str(bm_id),
-            additional_headers=self._preview_headers(),
         )
 
         return [_version_listing_from_model(v) for v in response.results]
@@ -654,7 +654,6 @@ class BlockModelAPIClient(BaseAPIClient):
                 bm_id=str(bm_id),
                 offset=offset,
                 limit=page_limit,
-                additional_headers=self._preview_headers(),
             )
 
             # Convert and append
@@ -688,7 +687,6 @@ class BlockModelAPIClient(BaseAPIClient):
             workspace_id=str(self._environment.workspace_id),
             org_id=str(self._environment.org_id),
             bm_id=str(bm_id),
-            additional_headers=self._preview_headers(),
         )
         return _version_from_model(response)
 
@@ -891,7 +889,6 @@ class BlockModelAPIClient(BaseAPIClient):
                     **({"qualified_title_separator": separator} if separator != _QUALIFIED_TITLE_SEPARATOR else {}),
                 )
             ),
-            additional_headers=self._preview_headers(),
         )
         return await self._upload_data(bm_id, update_response.job_uuid, str(update_response.upload_url), data)
 
@@ -1060,7 +1057,6 @@ class BlockModelAPIClient(BaseAPIClient):
                     **({"qualified_title_separator": separator} if separator != _QUALIFIED_TITLE_SEPARATOR else {}),
                 )
             ),
-            additional_headers=self._preview_headers(),
         )
         return await self._upload_data(bm_id, update_response.job_uuid, str(update_response.upload_url), data)
 
@@ -1450,7 +1446,6 @@ class BlockModelAPIClient(BaseAPIClient):
                 ),
                 **({"qualified_title_separator": separator} if separator != _QUALIFIED_TITLE_SEPARATOR else {}),
             ),
-            additional_headers=self._preview_headers(),
         )
 
         # Poll the job URL until it is complete
@@ -1535,7 +1530,6 @@ class BlockModelAPIClient(BaseAPIClient):
             str(self._environment.org_id),
             str(bm_id),
             delta_request_data,
-            additional_headers=self._preview_headers(),
         )
 
     @mcp_tool(effect="destructive")
@@ -1558,7 +1552,6 @@ class BlockModelAPIClient(BaseAPIClient):
             org_id=str(self._environment.org_id),
             bm_id=str(bm_id),
             update_block_model=update_block_model,
-            additional_headers=self._preview_headers(),
         )
         return self._bm_from_model(response)
 
@@ -1572,5 +1565,4 @@ class BlockModelAPIClient(BaseAPIClient):
             bm_id=str(bm_id),
             workspace_id=str(self._environment.workspace_id),
             org_id=str(self._environment.org_id),
-            additional_headers=self._preview_headers(),
         )

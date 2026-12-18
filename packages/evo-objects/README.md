@@ -80,6 +80,19 @@ You can also get a list of all objects. Internally, this recursively calls the `
 
 Check out the other methods on the `ObjectAPIClient` for more details on how to upload and download objects, or get object versions.
 
+### API previews
+
+Pass the service's preview flag names when creating an Object client:
+
+```python
+preview_client = ObjectAPIClient(environment, connector, preview_flags=("example-preview",))
+downloaded = await preview_client.download_object_by_path("examples/sample.json")
+```
+
+The client sends `API-Preview` on all Object API requests, including reads, writes and metadata operations.
+The downloaded object retains the selection for updates, typed refreshes and data URL renewals. Other clients
+sharing the connector and direct storage transfers are unaffected. No flags are added by default.
+
 ### Typed downhole collections
 
 `DownholeCollection` provides a DataFrame-based API for creating and reading downhole objects. A collection can contain

@@ -24,7 +24,7 @@ params = KrigingParameters(
         max_samples=20,
     ),
 )
-result = await run(manager, params, preview=True)
+result = await run(manager, params)
 ```
 
 ### Multiple tasks
@@ -48,7 +48,7 @@ results = await run(manager, [
         variogram=cu_variogram,
         neighborhood=SearchNeighborhood(...),
     ),
-], preview=True)
+])
 
 results[0]  # First kriging result
 results[1]  # Second kriging result
@@ -102,7 +102,7 @@ first_result = await run(manager, KrigingParameters(
             values=["LMS1"],
         ),
     ),
-), preview=True)
+))
 
 # Step 2: Refresh so the local object recognises the newly created attribute
 block_model = await block_model.refresh()
@@ -135,7 +135,7 @@ results = await run(manager, [
             ),
         ),
     ),
-], preview=True)
+])
 ```
 
 ### Can I run multiple tasks in parallel that update the same attribute?
@@ -143,7 +143,20 @@ Block models support a fully parallelised workflow. If each task writes to a **d
 Storing computation results on Pointsets and 3D grids is supported but the tasks can't run in parallel.
 
 ### Preview APIs
-Kriging and other compute tasks are currently preview features. You must pass `preview=True` when calling `run()`.
+Some compute tasks are still preview features. Pass the feature flags they need with `preview_flags`:
+
+```python
+result = await run(manager, params, preview_flags=["geostatistics-preview"])
+```
+
+| Task | Preview flag |
+|------|--------------|
+| Kriging, IDW, KNN, ConSim, Conditional Turning Bands | None |
+| Break ties, continuous distribution, cross-validation, declustering, location-wise, loss calculation, normal score, profit calculation, simulation report | `geostatistics-preview` |
+| ConSim and Conditional Turning Bands with `filter` or `source_filter` | `rfc-185-filters` |
+
+The `preview=True` argument is deprecated: it sends the legacy `opt-in` flag, which enables every preview feature, and emits a `DeprecationWarning`.
+
 Preview APIs may change between releases. For more details, see:
 
 - [Preview APIs](https://developer.seequent.com/docs/api/fundamentals/preview-apis) — how to opt in and what to expect

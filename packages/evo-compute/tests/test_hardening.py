@@ -2033,7 +2033,7 @@ class TestBatchOutputCollisions(unittest.IsolatedAsyncioTestCase):
         with patch("evo.compute.tasks.common.runner.JobClient.submit", new_callable=AsyncMock) as mock_submit:
             for idx, batch in enumerate(collision_batches):
                 with self.subTest(batch=idx), self.assertRaisesRegex(ValueError, "Output collision in batch"):
-                    await run(self.ctx, batch, preview=True)
+                    await run(self.ctx, batch)
             mock_submit.assert_not_called()
 
         # A URL selector that picks a different attribute of the typed grid is not a collision

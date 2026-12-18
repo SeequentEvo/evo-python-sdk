@@ -44,7 +44,7 @@ Example — Cross-validate the settings of a kriging run::
     ...     neighborhood=SearchNeighborhood(ellipsoid=ellipsoid, max_samples=20),
     ... )
     >>> cv_params = CrossValidationParameters.from_estimation(kriging_params, validation="sample", outputs="grade_cv")
-    >>> result = await run(manager, cv_params, preview=True)
+    >>> result = await run(manager, cv_params, preview_flags=["geostatistics-preview"])
     >>> result.statistics.root_mean_squared_error
 
 Example — Leave-one-drillhole-out cross-validation of IDW settings::
@@ -60,7 +60,7 @@ Example — Leave-one-drillhole-out cross-validation of IDW settings::
     ...     ),
     ...     outputs="grade_idw_cv",
     ... )
-    >>> result = await run(manager, params, preview=True)
+    >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
 """
 
 from __future__ import annotations
@@ -434,7 +434,7 @@ class CrossValidationParameters(SourceTargetTaskParameters):
         ...     ),
         ...     outputs="Cu_cv",
         ... )
-        >>> result = await run(manager, params, preview=True)
+        >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
     """
 
     _object_roles: ClassVar[Mapping[str, tuple[type, ...]]] = {"source": (BaseSpatialObject,)}
@@ -904,7 +904,7 @@ class CrossValidationRunner(
     Automatically registered — used by :func:`~evo.compute.tasks.run` for
     dispatch, or directly::
 
-        result = await CrossValidationRunner(context, params, preview=True)
+        result = await CrossValidationRunner(context, params, preview_flags=["geostatistics-preview"])
     """
 
     async def _get_result(self, raw_result: CrossValidationResultModel) -> CrossValidationResult:

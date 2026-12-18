@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Sequence
 from uuid import UUID
 
 from evo.common import APIConnector, IContext
@@ -48,6 +49,8 @@ class DiscoveryClient:
     :param org_id: The organization ID.
     :param cache_ttl_seconds: How long a fetched catalogue is cached before the next call
         re-fetches it. Pass ``force_refresh=True`` to any accessor to re-fetch sooner.
+    :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+        Each catalogue request includes the flags as a comma-separated list in the ``API-Preview`` header.
     """
 
     def __init__(
@@ -56,11 +59,12 @@ class DiscoveryClient:
         org_id: UUID,
         *,
         cache_ttl_seconds: float = DEFAULT_CACHE_TTL_SECONDS,
+        preview_flags: Sequence[str] = (),
     ) -> None:
-        self._connector = connector
+        self._connector = connector.with_preview_flags(preview_flags)
         self._org_id = org_id
         self._cache_ttl_seconds = cache_ttl_seconds
-        self._discovery_api = DiscoveryApi(connector)
+        self._discovery_api = DiscoveryApi(self._connector)
         self._mutex = asyncio.Lock()
         self._cache: list[TaskResource] = []
         self._cache_expiry: float | None = None
@@ -71,16 +75,19 @@ class DiscoveryClient:
         context: IContext,
         *,
         cache_ttl_seconds: float = DEFAULT_CACHE_TTL_SECONDS,
+        preview_flags: Sequence[str] = (),
     ) -> DiscoveryClient:
         """Create a DiscoveryClient from any real ``evo.common.IContext``.
 
         :param context: The context to create the client from (provides the connector and org id).
         :param cache_ttl_seconds: The catalogue cache time-to-live, in seconds.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each catalogue request includes the flags as a comma-separated list in the ``API-Preview`` header.
 
         :return: A DiscoveryClient instance.
         """
         return cls(
-            context.get_connector(),
+            context.get_connector().with_preview_flags(preview_flags),
             context.get_org_id(),
             cache_ttl_seconds=cache_ttl_seconds,
         )

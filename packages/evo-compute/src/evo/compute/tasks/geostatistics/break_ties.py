@@ -28,7 +28,7 @@ Example::
     ...         max_samples=20,
     ...     ),
     ... )
-    >>> result = await run(manager, params)
+    >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ class BreakTiesParameters(TaskParameters):
         ...         max_samples=20,
         ...     ),
         ... )
-        >>> result = await run(manager, params)
+        >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
     """
 
     _object_roles: ClassVar[Mapping[str, tuple[type, ...]]] = {
@@ -152,7 +152,7 @@ class BreakTiesRunner(
 
     Automatically registered — used by ``run()`` for dispatch, or directly::
 
-        result = await BreakTiesRunner(context, params)
+        result = await BreakTiesRunner(context, params, preview_flags=["geostatistics-preview"])
     """
 
     async def _get_result(self, raw_result: BreakTiesResultModel) -> BreakTiesResult:

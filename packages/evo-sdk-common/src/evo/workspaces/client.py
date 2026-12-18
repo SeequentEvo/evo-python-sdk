@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from typing import Awaitable, Literal, TypeAlias
 from uuid import UUID
 
@@ -75,7 +76,16 @@ class WorkspaceAPIClient:
     The Workspace Service API client.
     """
 
-    def __init__(self, connector: APIConnector, org_id: UUID) -> None:
+    def __init__(self, connector: APIConnector, org_id: UUID, *, preview_flags: Sequence[str] = ()) -> None:
+        """Create a Workspace API client.
+
+        :param connector: The API connector to use for making requests.
+        :param org_id: The target organization ID.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each workspace request includes the flags as a comma-separated list in the ``API-Preview`` header
+            unless the method's ``api_preview`` argument overrides them for that request.
+        """
+        connector = connector.with_preview_flags(preview_flags)
         self._connector = connector
         self._org_id = org_id
         self._workspaces_api = WorkspacesApi(connector)
@@ -87,15 +97,18 @@ class WorkspaceAPIClient:
         self._instance_groups_api = InstanceGroupsApi(connector)
 
     @classmethod
-    def from_context(cls, context: IContext) -> WorkspaceAPIClient:
+    def from_context(cls, context: IContext, *, preview_flags: Sequence[str] = ()) -> WorkspaceAPIClient:
         """Create a WorkspaceAPIClient from the given context.
 
         The context must have a hub_url and org_id set.
 
         :param context: The context to create the client from.
+        :param preview_flags: Pass one flag name or a sequence of names to opt in to specific preview features.
+            Each workspace request includes the flags as a comma-separated list in the ``API-Preview`` header
+            unless the method's ``api_preview`` argument overrides them for that request.
         :return: A WorkspaceAPIClient instance.
         """
-        return cls(connector=context.get_connector(), org_id=context.get_org_id())
+        return cls(connector=context.get_connector().with_preview_flags(preview_flags), org_id=context.get_org_id())
 
     async def get_service_health(self, check_type: HealthCheckType = HealthCheckType.FULL) -> ServiceHealth:
         """Get the health of the workspace service.

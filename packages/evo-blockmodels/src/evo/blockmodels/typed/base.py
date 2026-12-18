@@ -379,7 +379,6 @@ class BaseTypedBlockModel(ABC):
             workspace_id=str(environment.workspace_id),
             org_id=str(environment.org_id),
             bm_id=str(self._metadata.id),
-            additional_headers=client._preview_headers(),
         )
 
         fb.progress(1.0, f"Found {result.total} reports")

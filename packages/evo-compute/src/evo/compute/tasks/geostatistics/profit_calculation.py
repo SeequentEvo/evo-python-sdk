@@ -37,7 +37,7 @@ Example::
     ...     mining_ore_cost=10.0,
     ...     metal_recovery_fraction=0.85,
     ... )
-    >>> result = await run(manager, params)
+    >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
 """
 
 from __future__ import annotations
@@ -135,7 +135,7 @@ class ProfitCalculationRunner(
 
     Automatically registered — used by ``run()`` for dispatch, or directly::
 
-        result = await ProfitCalculationRunner(context, params)
+        result = await ProfitCalculationRunner(context, params, preview_flags=["geostatistics-preview"])
     """
 
     async def _get_result(self, raw_result: ProfitCalculationResultModel) -> ProfitCalculationResult:

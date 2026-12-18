@@ -36,7 +36,7 @@ Example::
     >>> from evo.compute.tasks import run, SearchNeighborhood
     >>> from evo.compute.tasks.geostatistics.kriging import KrigingParameters
     >>>
-    >>> result = await run(manager, KrigingParameters(...), preview=True)
+    >>> result = await run(manager, KrigingParameters(...))
 """
 
 from . import break_ties as _break_ties_module  # noqa: F401

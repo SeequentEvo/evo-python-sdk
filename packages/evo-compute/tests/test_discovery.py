@@ -247,8 +247,11 @@ class TestDiscoveryClient(TestWithConnector):
     # -- construction ------------------------------------------------------ #
 
     async def test_from_context(self) -> None:
-        client = DiscoveryClient.from_context(FakeContext(self.connector, TEST_ORG.id))
+        client = DiscoveryClient.from_context(FakeContext(self.connector, TEST_ORG.id), preview_flags="catalogue")
         self.assertEqual(TEST_ORG.id, client.org_id)
         with self.set_discovery_response():
             tasks = await client.list_tasks()
         self.assertTrue(tasks)
+        self.assert_request_made(
+            RequestMethod.GET, self.tasks_path, headers={"Accept": "application/json", "API-Preview": "catalogue"}
+        )

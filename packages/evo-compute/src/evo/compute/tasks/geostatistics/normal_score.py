@@ -37,7 +37,7 @@ Example::
     ...     ),
     ...     distribution=distribution_url,
     ... )
-    >>> result = await run(manager, params)
+    >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
 """
 
 from __future__ import annotations
@@ -161,7 +161,7 @@ class NormalScoreRunner(
 
     Automatically registered — used by ``run()`` for dispatch, or directly::
 
-        result = await NormalScoreRunner(context, params)
+        result = await NormalScoreRunner(context, params, preview_flags=["geostatistics-preview"])
     """
 
     async def _get_result(self, raw_result: NormalScoreResultModel) -> NormalScoreResult:

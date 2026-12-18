@@ -152,7 +152,7 @@ class TaskResultList(Generic[T]):
 
     Example::
 
-        >>> results = await run(manager, [params1, params2], preview=True)
+        >>> results = await run(manager, [params1, params2])
         >>> results        # pretty-printed table in Jupyter
         >>> results[0]     # access individual result
         >>> len(results)   # number of results

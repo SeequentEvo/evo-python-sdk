@@ -1233,7 +1233,7 @@ test = [
 
 [[package]]
 name = "evo-sdk-common"
-version = "0.7.1"
+version = "0.8.0"
 source = { editable = "packages/evo-sdk-common" }
 dependencies = [
     { name = "pydantic" },

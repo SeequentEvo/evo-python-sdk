@@ -12,7 +12,7 @@ This suite of notebooks use the [Evo Python SDK](https://github.com/SeequentEvo/
 ## Before You Start
 
 - You need a Seequent account with access to an Evo organization and workspace, plus an application client ID configured for the authentication flow. Replace `<CLIENT-ID>` in each notebook and sign in using `ServiceManagerWidget`; see [Apps and tokens](https://developer.seequent.com/docs/guides/getting-started/apps-and-tokens). Keep credentials out of committed notebooks.
-- Confirm the selected environment, organization, and workspace before running. Note that some Geostatistical tasks remain in "tech preview" and therefore require the `preview=True` flag.
+- Confirm the selected environment, organization, and workspace before running. Note that some Geostatistical tasks remain in "tech preview" and require their API preview flag, for example `preview_flags=["geostatistics-preview"]`.
 
 ## Seequent Evo Tasks
 

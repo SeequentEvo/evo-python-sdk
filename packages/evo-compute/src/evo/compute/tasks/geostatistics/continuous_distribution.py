@@ -26,7 +26,7 @@ Example::
     ...     source=pointset.attributes["grade"],
     ...     target=DistributionTarget(reference=dist_url),
     ... )
-    >>> result = await run(manager, params)
+    >>> result = await run(manager, params, preview_flags=["geostatistics-preview"])
 """
 
 from __future__ import annotations
