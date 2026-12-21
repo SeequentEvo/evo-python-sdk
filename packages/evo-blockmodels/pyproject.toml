@@ -21,7 +21,11 @@ Homepage = "https://www.seequent.com/"
 Documentation = "https://developer.seequent.com/"
 
 [project.optional-dependencies]
-utils = ["pyarrow>=19.0.0", "pandas>=2.0.0"]
+utils = [
+    "pyarrow>=19.0.0; python_version < '3.15'",
+    "pyarrow>=26.0.0; python_version >= '3.15'",
+    "pandas>=2.0.0",
+]
 aiohttp = ["evo-sdk-common[aiohttp]>=0.7.1"]
 notebooks = ["evo-sdk-common[notebooks]>=0.7.1"]
 

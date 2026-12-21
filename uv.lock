@@ -2,14 +2,17 @@ version = 1
 revision = 5
 requires-python = ">=3.11.5"
 resolution-markers = [
-    "python_full_version >= '3.14' and sys_platform == 'win32'",
-    "python_full_version >= '3.14' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.15' and sys_platform == 'win32'",
+    "python_full_version == '3.14.*' and sys_platform == 'win32'",
+    "python_full_version >= '3.15' and sys_platform == 'emscripten'",
+    "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32'",
-    "python_full_version < '3.12' and sys_platform == 'win32'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten'",
-    "python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
@@ -890,7 +893,8 @@ requires-dist = [
     { name = "evo-sdk-common", extras = ["aiohttp"], marker = "extra == 'aiohttp'", editable = "packages/evo-sdk-common" },
     { name = "evo-sdk-common", extras = ["notebooks"], marker = "extra == 'notebooks'", editable = "packages/evo-sdk-common" },
     { name = "pandas", marker = "extra == 'utils'", specifier = ">=2.0.0" },
-    { name = "pyarrow", marker = "extra == 'utils'", specifier = ">=19.0.0" },
+    { name = "pyarrow", marker = "python_full_version >= '3.15' and extra == 'utils'", specifier = ">=26.0.0" },
+    { name = "pyarrow", marker = "python_full_version < '3.15' and extra == 'utils'", specifier = ">=19.0.0" },
     { name = "pydantic", specifier = ">=2,<3" },
 ]
 provides-extras = ["utils", "aiohttp", "notebooks"]
@@ -1162,7 +1166,8 @@ requires-dist = [
     { name = "evo-sdk-common", extras = ["notebooks"], marker = "extra == 'notebooks'", editable = "packages/evo-sdk-common" },
     { name = "numpy", marker = "extra == 'utils'" },
     { name = "pandas", marker = "extra == 'utils'" },
-    { name = "pyarrow", marker = "extra == 'utils'" },
+    { name = "pyarrow", marker = "python_full_version >= '3.15' and extra == 'utils'", specifier = ">=26.0.0" },
+    { name = "pyarrow", marker = "python_full_version < '3.15' and extra == 'utils'" },
     { name = "pyarrow-stubs", marker = "extra == 'utils'" },
     { name = "pydantic", specifier = ">=2,<3" },
 ]
@@ -2660,9 +2665,12 @@ name = "numpy"
 version = "2.5.5"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version >= '3.14' and sys_platform == 'win32'",
-    "python_full_version >= '3.14' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.15' and sys_platform == 'win32'",
+    "python_full_version == '3.14.*' and sys_platform == 'win32'",
+    "python_full_version >= '3.15' and sys_platform == 'emscripten'",
+    "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
