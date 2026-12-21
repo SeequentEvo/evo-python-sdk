@@ -1,7 +1,7 @@
 [project]
 name = "evo-objects"
 description = "Python SDK for using the Seequent Evo Geoscience Object API"
-version = "0.12.1"
+version = "0.12.2"
 requires-python = ">=3.11.5"
 license-files = ["LICENSE.md"]
 dynamic = ["readme"]
@@ -23,8 +23,14 @@ Documentation = "https://developer.seequent.com/"
 [project.optional-dependencies]
 aiohttp = ["evo-sdk-common[aiohttp]>=0.7.1"]
 notebooks = ["evo-sdk-common[notebooks]>=0.7.1"]
-utils = ["pyarrow", "pyarrow-stubs", "pandas", "numpy"]
-blockmodels = ["evo-blockmodels[utils]>=0.11.0"]
+utils = [
+    "pyarrow; python_version < '3.15'",
+    "pyarrow>=26.0.0; python_version >= '3.15'",
+    "pyarrow-stubs",
+    "pandas",
+    "numpy",
+]
+blockmodels = ["evo-blockmodels[utils]>=0.11.2"]
 
 [dependency-groups]
 # Dev dependencies. The version is left unspecified so the latest is installed.

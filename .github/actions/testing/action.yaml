@@ -21,3 +21,7 @@ runs:
     - name: Check MCP opt-in completeness
       shell: bash
       run: uv run pytest tests/test_mcp_catalogue.py
+
+    - name: Test wheel installation and upgrades
+      shell: bash
+      run: uv run pytest tests/test_consumer_install.py

@@ -24,6 +24,7 @@ jobs:
           - "3.12"
           - "3.13"
           - "3.14"
+          - "3.15"
         # Only one job runs the authenticated notebooks, so CI shares one Evo workspace.
         include:
           - os: ubuntu-latest
