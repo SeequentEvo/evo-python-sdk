@@ -160,13 +160,6 @@ class LicenseAccessEntitlements(CustomBaseModel):
     services: Annotated[list[StrictStr], Field(title="Services")]
 
 
-class LicenseAccessQueryParams(CustomBaseModel):
-    hub: Annotated[StrictStr | None, Field(title="Hub")] = None
-    org_id: Annotated[StrictStr | None, Field(title="Org Id")] = None
-    required_scope: Annotated[list[StrictStr], Field(title="Required Scope")] = []  # noqa: RUF012
-    service: Annotated[list[StrictStr], Field(title="Service")] = []  # noqa: RUF012
-
-
 class LicenseAccessUser(CustomBaseModel):
     """
     User details for v2 License Access Response
