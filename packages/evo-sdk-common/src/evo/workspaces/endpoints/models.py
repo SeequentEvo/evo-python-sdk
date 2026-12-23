@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from enum import Enum
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 from uuid import UUID
 
 from pydantic import (
@@ -98,22 +98,6 @@ class DiscoveryCentralResponse(CustomBaseModel):
     id: Annotated[StrictStr, Field(title="Id")]
     name: Annotated[StrictStr, Field(title="Name")]
     organization_name: Annotated[StrictStr, Field(title="Organization Name")]
-
-
-class ErrorInvalidParam(CustomBaseModel):
-    name: Annotated[StrictStr, Field(title="Name")]
-    reason: Annotated[StrictStr, Field(title="Reason")]
-
-
-class ErrorResponse(CustomBaseModel):
-    detail: Annotated[StrictStr | None, Field(title="Detail")] = None
-    invalid_params: Annotated[
-        list[ErrorInvalidParam] | None,
-        Field(alias="invalid-params", title="Invalid-Params"),
-    ] = None
-    status: Annotated[StrictInt, Field(title="Status")]
-    title: Annotated[StrictStr, Field(title="Title")]
-    type: Annotated[StrictStr, Field(title="Type")]
 
 
 class GeometryTypeEnum(Enum):
@@ -203,7 +187,9 @@ class OrganizationSettingsResponse(CustomBaseModel):
     created_at: Annotated[AwareDatetime | None, Field(title="Created At")] = None
     created_by: Annotated[UUID | None, Field(title="Created By")] = None
     id: Annotated[UUID, Field(title="Id")]
-    settings: Annotated[OrganizationSettingsFieldResponse, Field(validate_default=True)] = {"ml_enabled": False}  # noqa: RUF012
+    settings: Annotated[OrganizationSettingsFieldResponse, Field(validate_default=True)] = cast(
+        "OrganizationSettingsFieldResponse", {"ml_enabled": False}
+    )
     updated_at: Annotated[AwareDatetime | None, Field(title="Updated At")] = None
     updated_by: Annotated[UUID | None, Field(title="Updated By")] = None
 
@@ -320,90 +306,336 @@ class WorkspaceMlEnablementRequest(CustomBaseModel):
     workspace_id: Annotated[UUID, Field(title="Workspace Id")]
 
 
+class FolderByInstanceResponse(CustomBaseModel):
+    """
+    A folder with its owning workspace ID and name.
+    """
+
+    created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    """
+    Records when the API created the folder, in UTC with millisecond precision.
+    """
+    created_by: UserModel
+    """
+    Identifies the user who created the folder and includes their name and email when available.
+    """
+    deleted_at: Annotated[AwareDatetime | None, Field(title="Deleted At")] = None
+    """
+    Records when the API deleted the folder, in UTC with millisecond precision. Returns `null` for active folders.
+    """
+    deleted_by: UserModel | None = None
+    """
+    Identifies the user who marked the folder as deleted. Returns `null` for active folders.
+    """
+    folder_id: Annotated[UUID, Field(title="Folder Id")]
+    """
+    Uniquely identifies the folder. The ID stays the same when you rename, move, delete, or restore it.
+    """
+    modified_at: Annotated[AwareDatetime, Field(title="Modified At")]
+    """
+    Records when the API most recently renamed or moved the folder, in UTC with millisecond precision. Initially matches `created_at`; ancestor changes and deletion do not update it.
+    """
+    modified_by: UserModel
+    """
+    Identifies the user responsible for the change recorded by `modified_at`. Initially matches `created_by`.
+    """
+    name: Annotated[StrictStr, Field(title="Name")]
+    """
+    Names the folder without including its parent path. Root folders use `/`.
+    """
+    parent_ids: Annotated[list[UUID], Field(title="Parent Ids")]
+    """
+    Lists ancestor folder IDs from the root to the immediate parent, excluding this folder. Deleted folders start the list with the recycle-bin root ID. Root folders return an empty list.
+    """
+    path: Annotated[Path, Field(title="Path")]
+    """
+    Locates the folder by its absolute path from the workspace root, including its name. Deleted folders retain their last active path.
+    """
+    workspace_id: Annotated[UUID, Field(title="Workspace Id")]
+    workspace_name: Annotated[StrictStr, Field(title="Workspace Name")]
+
+
 class FolderCreateRequest(CustomBaseModel):
-    created_at: Annotated[AwareDatetime | None, Field(title="Created At")] = None
-    """
-    The timestamp when the folder was created
-    """
-    created_by: Annotated[UUID | None, Field(title="Created By")] = None
-    """
-    The ID of the user creating the folder
-    """
     name: Annotated[StrictStr, Field(max_length=100, min_length=1, title="Name")]
     """
-    The name of the folder
+
+    The folder name must be a UTF-8 string between **1** and **100** characters.
+
+    **Naming restrictions:**
+
+    - Must not contain a forward slash (`/`), a backslash (`\\`), or consecutive periods (`..`).
+    - Must not start or end with a period (`.`) or a space.
+
     """
     parent_folder_id: Annotated[UUID | None, Field(title="Parent Folder Id")] = None
     """
-    The ID of the parent folder
+
+    The UUID of an existing parent folder in the workspace.
+
+    Required if you omit `parent_folder_path`. If you provide both fields, they must identify the same parent folder.
+
     """
     parent_folder_path: Annotated[Path | None, Field(title="Parent Folder Path")] = None
     """
-    The path of the parent folder
-    """
-    validate_only: Annotated[StrictBool | None, Field(title="Validate Only")] = False
-    """
-    If true, the request will be validated but the folder will not be created
+
+    The absolute path of the parent folder, for example `/objects/datasets`.
+
+    Provide this field, `parent_folder_id`, or both. **At least one is required.**
+
+    If you provide both, this path must match the identified folder's path.
+    Comparisons ignore case; a mismatch returns `400 BAD REQUEST`.
+
     """
 
 
 class FolderResponse(CustomBaseModel):
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    """
+    Records when the API created the folder, in UTC with millisecond precision.
+    """
     created_by: UserModel
+    """
+    Identifies the user who created the folder and includes their name and email when available.
+    """
     deleted_at: Annotated[AwareDatetime | None, Field(title="Deleted At")] = None
+    """
+    Records when the API deleted the folder, in UTC with millisecond precision. Returns `null` for active folders.
+    """
     deleted_by: UserModel | None = None
+    """
+    Identifies the user who marked the folder as deleted. Returns `null` for active folders.
+    """
     folder_id: Annotated[UUID, Field(title="Folder Id")]
+    """
+    Uniquely identifies the folder. The ID stays the same when you rename, move, delete, or restore it.
+    """
     modified_at: Annotated[AwareDatetime, Field(title="Modified At")]
+    """
+    Records when the API most recently renamed or moved the folder, in UTC with millisecond precision. Initially matches `created_at`; ancestor changes and deletion do not update it.
+    """
     modified_by: UserModel
+    """
+    Identifies the user responsible for the change recorded by `modified_at`. Initially matches `created_by`.
+    """
     name: Annotated[StrictStr, Field(title="Name")]
+    """
+    Names the folder without including its parent path. Root folders use `/`.
+    """
     parent_ids: Annotated[list[UUID], Field(title="Parent Ids")]
+    """
+    Lists ancestor folder IDs from the root to the immediate parent, excluding this folder. Deleted folders start the list with the recycle-bin root ID. Root folders return an empty list.
+    """
     path: Annotated[Path, Field(title="Path")]
+    """
+    Locates the folder by its absolute path from the workspace root, including its name. Deleted folders retain their last active path.
+    """
+
+
+class FolderSummaryByInstanceResponse(CustomBaseModel):
+    folder_id: Annotated[UUID, Field(title="Folder Id")]
+    """
+    Uniquely identifies the folder. The ID stays the same when you rename, move, delete, or restore it.
+    """
+    path: Annotated[Path, Field(title="Path")]
+    """
+    Locates the folder by its absolute path from the workspace root, including its name. Deleted folders retain their last active path.
+    """
+    workspace_id: Annotated[UUID, Field(title="Workspace Id")]
+    """
+    Identifies the workspace that owns the folder within the instance.
+    """
 
 
 class FolderSummaryResponse(CustomBaseModel):
     folder_id: Annotated[UUID, Field(title="Folder Id")]
+    """
+    Uniquely identifies the folder. The ID stays the same when you rename, move, delete, or restore it.
+    """
     path: Annotated[Path, Field(title="Path")]
+    """
+    Locates the folder by its absolute path from the workspace root, including its name. Deleted folders retain their last active path.
+    """
 
 
 class FolderUpdateRequest(CustomBaseModel):
     name: Annotated[StrictStr | None, Field(max_length=100, min_length=1, title="Name")] = None
     """
-    The new name of the folder
+
+    The new folder name, between **1** and **100** characters.
+    Omit this field or set it to `null` to keep the current name.
+
+    **Naming restrictions:**
+
+    - Must not contain a forward slash (`/`), a backslash (`\\`), or consecutive periods (`..`).
+    - Must not start or end with a period (`.`) or a space.
+
     """
     parent_folder_id: Annotated[UUID | None, Field(title="Parent Folder Id")] = None
     """
-    The ID of the new parent folder
+
+    The UUID of an existing, active parent folder in the same workspace.
+
+    Use this field instead of, or alongside, `parent_folder_path`.
+    If you provide both, they need to identify the same parent folder.
+    Omit both parent fields or set them to `null` to keep the current parent.
+
     """
     parent_folder_path: Annotated[Path | None, Field(title="Parent Folder Path")] = None
     """
-    The path of the new parent folder
+
+    The absolute path of the new parent, for example `/Projects/Exploration`.
+
+    When you provide only this parent field, the API creates any missing parent folders.
+    If you also provide `parent_folder_id`, both fields need to identify the same folder.
+    Comparisons ignore case; a mismatch returns `400 BAD REQUEST`.
+
+    Omit both parent fields or set them to `null` to keep the current parent.
+
+    """
+
+
+class ListFoldersByInstanceResponse(CustomBaseModel):
+    """
+    A flat page of folders across permitted workspaces.
+    """
+
+    count: Annotated[StrictInt, Field(title="Count")]
+    """
+    The number of folders in this page's `results` array; between zero and `limit`.
+    """
+    limit: Annotated[StrictInt, Field(title="Limit")]
+    """
+    The requested maximum number of folders per page, not the number actually returned (see `count`).
+    """
+    offset: Annotated[StrictInt, Field(title="Offset")]
+    """
+    The requested number of matching folders to skip after sorting. When at or beyond `total`, `results` is empty and `total` is unchanged.
+    """
+    results: Annotated[list[FolderByInstanceResponse], Field(title="Results")]
+    """
+    A flat page of matching folders across accessible, non-deleted workspaces, sorted and paginated across all included workspaces. Each folder includes its owning `workspace_id` and `workspace_name`. Empty when no folders match or `offset` is at or beyond `total`.
+    """
+    total: Annotated[StrictInt, Field(title="Total")]
+    """
+    The number of matching folders across all accessible, non-deleted workspaces after applying `deleted` and other filters, before pagination. Unaffected by `limit` or `offset`.
     """
 
 
 class ListFoldersResponse(CustomBaseModel):
+    """
+    The selected folder's top-level fields with a page of matching descendants.
+    """
+
     count: Annotated[StrictInt, Field(title="Count")]
+    """
+    The number of folders in this page's `results` array; between zero and `limit`.
+    """
     created_at: Annotated[AwareDatetime, Field(title="Created At")]
+    """
+    Records when the API created the folder, in UTC with millisecond precision.
+    """
     created_by: UserModel
+    """
+    Identifies the user who created the folder and includes their name and email when available.
+    """
     deleted_at: Annotated[AwareDatetime | None, Field(title="Deleted At")] = None
+    """
+    Records when the API deleted the folder, in UTC with millisecond precision. Returns `null` for active folders.
+    """
     deleted_by: UserModel | None = None
+    """
+    Identifies the user who marked the folder as deleted. Returns `null` for active folders.
+    """
     folder_id: Annotated[UUID, Field(title="Folder Id")]
+    """
+    Uniquely identifies the folder. The ID stays the same when you rename, move, delete, or restore it.
+    """
     limit: Annotated[StrictInt, Field(title="Limit")]
+    """
+    The requested maximum number of folders per page, not the number actually returned (see `count`).
+    """
     modified_at: Annotated[AwareDatetime, Field(title="Modified At")]
+    """
+    Records when the API most recently renamed or moved the folder, in UTC with millisecond precision. Initially matches `created_at`; ancestor changes and deletion do not update it.
+    """
     modified_by: UserModel
+    """
+    Identifies the user responsible for the change recorded by `modified_at`. Initially matches `created_by`.
+    """
     name: Annotated[StrictStr, Field(title="Name")]
+    """
+    Names the folder without including its parent path. Root folders use `/`.
+    """
     offset: Annotated[StrictInt, Field(title="Offset")]
+    """
+    The requested number of matching folders to skip after sorting. When at or beyond `total`, `results` is empty and `total` is unchanged.
+    """
     parent_ids: Annotated[list[UUID], Field(title="Parent Ids")]
+    """
+    Lists ancestor folder IDs from the root to the immediate parent, excluding this folder. Deleted folders start the list with the recycle-bin root ID. Root folders return an empty list.
+    """
     path: Annotated[Path, Field(title="Path")]
+    """
+    Locates the folder by its absolute path from the workspace root, including its name. Deleted folders retain their last active path.
+    """
     results: Annotated[list[FolderResponse], Field(title="Results")]
+    """
+    A flat page of matching descendants, excluding the selected folder. The `deleted`, `depth`, and other filters, sorting, and pagination apply to these descendants, not the selected folder's top-level fields. Empty when no descendants match or `offset` is at or beyond `total`.
+    """
     total: Annotated[StrictInt, Field(title="Total")]
+    """
+    The number of matching descendants after applying `deleted`, `depth`, and other filters, before pagination. Excludes the selected folder and is unaffected by `limit` or `offset`.
+    """
+
+
+class ListFoldersSummaryByInstanceResponse(CustomBaseModel):
+    count: Annotated[StrictInt, Field(title="Count")]
+    """
+    The number of folders in this page's `results` array; between zero and `limit`.
+    """
+    limit: Annotated[StrictInt, Field(title="Limit")]
+    """
+    The requested maximum number of folders per page, not the number actually returned (see `count`).
+    """
+    offset: Annotated[StrictInt, Field(title="Offset")]
+    """
+    The requested number of matching folders to skip after sorting. When at or beyond `total`, `results` is empty and `total` is unchanged.
+    """
+    results: Annotated[list[FolderSummaryByInstanceResponse], Field(title="Results")]
+    """
+    A flat page of folder summaries across accessible, non-deleted workspaces matching `deleted`, ordered by workspace ID, then folder depth, path, and folder ID, all ascending. Pagination applies across all included workspaces.
+    """
+    total: Annotated[StrictInt, Field(title="Total")]
+    """
+    The number of folders matching `deleted` across all accessible, non-deleted workspaces, before pagination. Unaffected by `limit` or `offset`.
+    """
 
 
 class ListFoldersSummaryResponse(CustomBaseModel):
     count: Annotated[StrictInt, Field(title="Count")]
+    """
+    The number of folders in this page's `results` array; between zero and `limit`.
+    """
     limit: Annotated[StrictInt, Field(title="Limit")]
+    """
+    The requested maximum number of folders per page, not the number actually returned (see `count`).
+    """
     offset: Annotated[StrictInt, Field(title="Offset")]
+    """
+    The requested number of matching folders to skip after sorting. When at or beyond `total`, `results` is empty and `total` is unchanged.
+    """
     results: Annotated[list[FolderSummaryResponse], Field(title="Results")]
+    """
+    A flat page of folder summaries from the whole workspace matching `deleted`, ordered by folder depth, path, and folder ID, all ascending.
+    """
     total: Annotated[StrictInt, Field(title="Total")]
+    """
+    The number of folders in the workspace matching `deleted`, before pagination. Unaffected by `limit` or `offset`.
+    """
+
+
+class UUIDWithPattern(RootModel[UUID]):
+    root: UUID
 
 
 class AddInstanceUsersRequest(CustomBaseModel):
@@ -732,7 +964,7 @@ class DiscoveryAccountResponse(CustomBaseModel):
 
 
 class DiscoveryResponseContent(CustomBaseModel):
-    accounts: Annotated[list[DiscoveryAccountResponse] | None, Field(title="Accounts")] = None
+    accounts: Annotated[list[DiscoveryAccountResponse], Field(title="Accounts")]
     has_new_instances: Annotated[StrictBool, Field(title="Has New Instances")]
     hubs: Annotated[list[Hub], Field(title="Hubs")]
     organizations: Annotated[list[Organization], Field(title="Organizations")]

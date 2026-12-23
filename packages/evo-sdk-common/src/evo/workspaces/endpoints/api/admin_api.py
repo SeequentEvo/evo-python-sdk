@@ -475,7 +475,7 @@ class AdminApi:
         :param org_id:
             Format: `uuid`
             Example: `'org_id_example'`
-        :param filter_user_id: (optional) Filter to see the role of a specific user ID.
+        :param filter_user_id: (optional) Filter to see the role of a specific user ID. This parameter is pending removal in future versions.
             Format: `uuid`
             Example: `'filter_user_id_example'`
         :param user_id: (optional) Filter to see the role of a specific user ID.
@@ -554,9 +554,9 @@ class AdminApi:
         additional_headers: dict[str, str] | None = None,
         request_timeout: float | tuple[int | float, int | float] | None = None,
     ) -> ListUserWorkspacesResponse:  # noqa: F405
-        """List user workspaces
+        """[Deprecated] List user workspaces
 
-        Returns a list of all workspaces that a specified user has a role i. Admin endpoints allow organization admin users to access any workspace, regardless of their role or lack thereof within the workspace..
+        [Deprecated] Returns a list of all workspaces that a specified user has a role in. This endpoint will be removed. Admin endpoints allow organization admin users to access any workspace, regardless of their role or lack thereof within the workspace.
 
         :param org_id:
             Format: `uuid`
@@ -714,10 +714,10 @@ class AdminApi:
             Example: `'name_example'`
         :param deleted: (optional) Include workspaces that have been deleted.
             Example: `False`
-        :param filter_user_id: (optional) Filter by workspaces that a user ID has access to.
+        :param filter_user_id: (optional) Filter by workspaces that a user ID has access to. This parameter is pending removal in future versions.
             Format: `uuid`
             Example: `'filter_user_id_example'`
-        :param user_id: (optional) Filter by workspaces that a user ID has access to.
+        :param user_id: (optional) Filter by workspaces that a user ID has access to. This parameter is pending removal in future versions.
             Example: `'user_id_example'`
         :param user_agent: (optional)
             Example: `''`
