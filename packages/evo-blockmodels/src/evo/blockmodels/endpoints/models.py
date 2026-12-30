@@ -816,6 +816,15 @@ class ReportWarningType(Enum):
     UNIT_FROM_LATEST_VERSION = "UNIT_FROM_LATEST_VERSION"
     MISSING_SUB_BLOCK = "MISSING_SUB_BLOCK"
     MESH_FILTER_EXCLUDED_ALL_BLOCKS = "MESH_FILTER_EXCLUDED_ALL_BLOCKS"
+    MESH_CRS_UNVERIFIED = "MESH_CRS_UNVERIFIED"
+    MESH_ORIENTATION_REVERSED = "MESH_ORIENTATION_REVERSED"
+    UNKNOWN = "UNKNOWN"  # For warning types introduced after this SDK version
+
+    @classmethod
+    def _missing_(cls, value: object) -> ReportWarningType | None:
+        if isinstance(value, str):
+            return cls.UNKNOWN
+        return None
 
 
 class ReportingJobResult(CustomBaseModel):

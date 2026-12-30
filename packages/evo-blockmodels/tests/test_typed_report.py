@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pandas as pd
+from parameterized import parameterized
 
 from evo.blockmodels.endpoints import models
 from evo.blockmodels.typed import (
@@ -569,3 +570,35 @@ class TestReportVolumeFilter(TestWithConnector, TestWithStorage):
         self.assertEqual(typed.volume_filter.mesh_id, MESH_UUID)
         self.assertEqual(typed.warnings[0]["warning_type"], "MESH_FILTER_EXCLUDED_ALL_BLOCKS")
         self.assertIn("warnings=1", repr(typed))
+
+    @parameterized.expand(
+        [
+            ("crs_unverified", "MESH_CRS_UNVERIFIED", "MESH_CRS_UNVERIFIED"),
+            ("orientation_reversed", "MESH_ORIENTATION_REVERSED", "MESH_ORIENTATION_REVERSED"),
+            ("unrecognised", "SOME_FUTURE_WARNING", "UNKNOWN"),
+        ]
+    )
+    def test_result_warning_types(self, _name: str, api_warning_type: str, expected_warning_type: str) -> None:
+        message = "Warning message from the service"
+        result = models.ReportResult.model_validate(
+            {
+                "bm_uuid": str(BM_UUID),
+                "report_result_uuid": str(RESULT_UUID),
+                "report_specification_uuid": str(RS_UUID),
+                "report_specification_name": "Test Report",
+                "report_specification_revision": 1,
+                "report_result_created_at": DATE.replace(tzinfo=timezone.utc).isoformat(),
+                "version_id": 1,
+                "version_uuid": str(VERSION_UUID),
+                "version_created_at": DATE.replace(tzinfo=timezone.utc).isoformat(),
+                "version_created_by": {"id": str(uuid.uuid4()), "name": None, "email": None},
+                "categories": [],
+                "value_columns": [],
+                "referenced_columns": [],
+                "result_sets": [],
+                "warnings": [{"message": message, "occurrences": 1, "warning_type": api_warning_type}],
+            }
+        )
+        typed = ReportResult._from_api_result(result)
+        self.assertEqual(typed.warnings[0]["warning_type"], expected_warning_type)
+        self.assertEqual(typed.warnings[0]["message"], message)
