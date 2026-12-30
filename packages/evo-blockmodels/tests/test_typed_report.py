@@ -574,6 +574,7 @@ class TestReportVolumeFilter(TestWithConnector, TestWithStorage):
     @parameterized.expand(
         [
             ("crs_unverified", "MESH_CRS_UNVERIFIED", "MESH_CRS_UNVERIFIED"),
+            ("orientation_reversed", "MESH_ORIENTATION_REVERSED", "MESH_ORIENTATION_REVERSED"),
             ("unrecognised", "SOME_FUTURE_WARNING", "UNKNOWN"),
         ]
     )
